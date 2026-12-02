@@ -7,10 +7,11 @@ async function getExifReader() {
     return ExifReader;
 }
 import { globalMatchers } from './matchers.js';
+import { extractApiPrompt, extractUiWorkflow, mergeResourceLists } from './comfy-workflow.js';
 
 class ImageParser {
     async parse(file) {
-        var exif = null;
+        let exif;
         try {
             if (!file.type.startsWith('image/')) {
                 throw new Error('请上传图片文件');
@@ -129,24 +130,40 @@ class ImageParser {
         return 'Unknown';
     }
 
+    static toPromptText(value) {
+        if (Array.isArray(value)) {
+            return value.filter(line => typeof line === 'string').join('\n');
+        }
+        return typeof value === 'string' ? value : '';
+    }
+
+    static async withTagMatches(metadata) {
+        const matches = await globalMatchers.findMatches(metadata.positivePrompt, { throwOnError: true });
+        return {
+            ...metadata,
+            artistMatches: matches.artist,
+            // 保留 UI 依赖的历史拼写，同时提供正确拼写。
+            charaterMatches: matches.character,
+            characterMatches: matches.character
+        };
+    }
+
     // "{\"checkpoint\": \"Illustrious-XL-v3.0-EPS-stable.safetensors\", \"prompt\": \"A split-color cat with striking green and yellow eyes, peeks out from below a wooden fence, its detailed eyes full of curiosity. The cat's fur is a beautiful blend of white and black, with whiskers twitching slightly as it observes the viewer. Sunlight filters through the trees and plants, casting gentle sun rays and light rays across the scene, creating a serene and picturesque atmosphere. The background is lush with greenery, bushes, and trees, all rendered in anime coloring style. The overall composition is a masterpiece of amazing quality, capturing the essence of a tranquil, sunlit day in a beautifully detailed and vibrant scenery, anime coloring\", \"negativePrompt\": \"worst quality, bad quality, low quality, 3d, light particles, lowres, anatomical nonsense, artistic error, bad anatomy,watermark\", \"width\": 1664, \"height\": 2432, \"seed\": 3445848, \"steps\": 30, \"cfgScale\": 7.5, \"samplerName\": \"euler_ancestral\", \"scheduler\": \"normal\", \"type\": \"AI Generated Image\"}"
     async parseIllustriousXL(exif) {
         try {
             const params = JSON.parse(exif.generate_info?.value || '{}');
             console.log('Illustrious-XL 图片信息:', params);
 
-            return {
+            return ImageParser.withTagMatches({
                 model: params.checkpoint || 'Unknown',
-                cfg: params.cfgScale || '',
-                steps: params.steps || '',
-                seed: params.seed || '',
+                cfg: params.cfgScale ?? '',
+                steps: params.steps ?? '',
+                seed: params.seed ?? '',
                 sampler: params.samplerName || '',
                 scheduler: params.scheduler || '',
-                positivePrompt: params.prompt || '',
-                artistMatches: (await globalMatchers.findMatches(params.prompt)).artist,
-                charaterMatches: (await globalMatchers.findMatches(params.prompt)).character,
-                negativePrompt: params.negativePrompt || '',
-            };
+                positivePrompt: ImageParser.toPromptText(params.prompt),
+                negativePrompt: ImageParser.toPromptText(params.negativePrompt),
+            });
         } catch (error) {
             console.error('解析Illustrious-XL失败:', error);
             return '{}';
@@ -158,18 +175,16 @@ class ImageParser {
             const params = JSON.parse(exif.Comment?.value || '{}');
             console.log('NovelAI 图片信息:', params);
 
-            return {
+            return ImageParser.withTagMatches({
                 model: exif.Source?.value || 'Unknown',
-                cfg: params.scale || '',
-                steps: params.steps || '',
-                seed: params.seed || '',
+                cfg: params.scale ?? '',
+                steps: params.steps ?? '',
+                seed: params.seed ?? '',
                 sampler: params.sampler || '',
                 scheduler: params.noise_schedule || '',
-                positivePrompt: params.prompt || '',
-                artistMatches: (await globalMatchers.findMatches(params.prompt)).artist,
-                charaterMatches: (await globalMatchers.findMatches(params.prompt)).character,
-                negativePrompt: params.uc || '',
-            };
+                positivePrompt: ImageParser.toPromptText(params.prompt),
+                negativePrompt: ImageParser.toPromptText(params.uc),
+            });
         } catch (error) {
             console.error('解析NovelAI失败:', error);
             return '{}';
@@ -189,11 +204,28 @@ class ImageParser {
             if (!data && exif.prompt) {
                 data = await this.parseComfyUIPrompts(exif);
             }
+
+            const workflowData = exif.workflow?.value ? extractUiWorkflow(exif.workflow.value) : null;
+            const apiResources = exif.prompt?.value ? extractApiPrompt(exif.prompt.value) : null;
+
             // parse workflow
-            if (!data && exif.workflow) {
-                data = await this.parseComfyUIWorkflow(exif);
+            if (!data && workflowData) {
+                data = await ImageParser.withTagMatches(workflowData);
             }
-            return data;
+
+            if (!data || typeof data !== 'object') data = {};
+            const merged = { ...workflowData, ...data };
+            if (workflowData) {
+                for (const field of ['seed', 'steps', 'cfg', 'sampler', 'scheduler', 'positivePrompt', 'negativePrompt', 'model']) {
+                    const current = merged[field];
+                    if (current === undefined || current === null || current === '') {
+                        merged[field] = workflowData[field] ?? current;
+                    }
+                }
+            }
+            merged.models = mergeResourceLists(apiResources?.models, workflowData?.models, data.models);
+            merged.loras = mergeResourceLists(apiResources?.loras, workflowData?.loras, data.loras);
+            return merged;
         } catch (error) {
             console.error('解析ComfyUI参数失败:', error);
             return this.parseGeneric(exif);
@@ -207,25 +239,24 @@ class ImageParser {
         try {
             // fix \u0000 问题
             if (exif.generation_data?.value) {
+                // eslint-disable-next-line no-control-regex -- 元数据中可能包含 NUL 控制字符
                 exif.generation_data.value = exif.generation_data.value.replace(/\u0000/g, '');
             }
             const data = JSON.parse(exif.generation_data?.value || '{}');
             console.log('解析到的Comfy UI generation_data:', data);
-            const positivePrompt = data.prompt || '';
-            const negativePrompt = data.uc || '';
+            const positivePrompt = ImageParser.toPromptText(data.prompt);
+            const negativePrompt = ImageParser.toPromptText(data.uc);
 
-            return {
+            return ImageParser.withTagMatches({
                 model: data.baseModel?.modelFileName || 'Unknown',
-                cfg: data.cfgScale || '',
-                steps: data.steps || '',
-                seed: data.seed || '',
+                cfg: data.cfgScale ?? '',
+                steps: data.steps ?? '',
+                seed: data.seed ?? '',
                 sampler: data.ksamplerName || data.samplerName || '',
                 scheduler: data.schedule || '',
-                positivePrompt: positivePrompt,
-                negativePrompt: negativePrompt,
-                artistMatches: (await globalMatchers.findMatches(positivePrompt)).artist,
-                charaterMatches: (await globalMatchers.findMatches(positivePrompt)).character,
-            };
+                positivePrompt,
+                negativePrompt,
+            });
         } catch (error) {
             console.error('解析ComfyUI参数失败:', error);
             return '{}';
@@ -261,22 +292,27 @@ class ImageParser {
             // negativePromptNodeType: WeiLinComfyUIPromptAllInOneNeg | CLIPTextEncode| smZ CLIPTextEncode
             for (const key in data) {
                 if (data[key]?.inputs) {
-                    if (data[key].class_type === 'KSampler' || data[key].class_type === 'KSampler (Efficient)' || data[key].class_type === 'BasicScheduler') {
-                        if (samplerInput == null && data[key].inputs.sampler_name) {
+                    if (data[key].class_type === 'KSampler' || data[key].class_type === 'KSampler (Efficient)') {
+                        if (samplerInput == null) {
                             samplerInput = data[key].inputs;
                         }
                         if (schedulerInput == null && data[key].inputs.scheduler) {
                             schedulerInput = data[key].inputs;
                         }
+                    } else if (data[key].class_type === 'BasicScheduler') {
+                        if (schedulerInput == null) {
+                            schedulerInput = data[key].inputs;
+                        }
                     } else if (data[key].class_type === 'SamplerCustomAdvanced') {
                         if (samplerInput == null) {
-                            samplerInput = data[data[key].inputs.sampler[0]].inputs;
+                            samplerInput = data[data[key].inputs.sampler?.[0]]?.inputs;
                         }
                         if (schedulerInput == null) {
-                            schedulerInput = data[data[key].inputs.sigmas[0]].inputs;
+                            schedulerInput = data[data[key].inputs.sigmas?.[0]]?.inputs;
                         }
                         if (positivePromptInput == null) {
-                            positivePromptInput = this.getPromptNode(data[data[key].inputs.guider[0]], data).inputs;
+                            positivePromptInput = this.getPromptNode(
+                                data[data[key].inputs.guider?.[0]], data)?.inputs;
                         }
 
                     } else if (data[key].class_type === 'CheckpointLoaderSimple' || data[key].class_type === 'easy a1111Loader') {
@@ -291,60 +327,66 @@ class ImageParser {
                 }
             }
             // 从checkpoint或者unet节点中根据inputs.positive数组或者inputs.negative数组获取正向和负向提示
-            if (positivePromptInput == null && samplerInput && samplerInput.positive) {
-                const promptNode = this.getPromptNode(data[samplerInput.positive[0]], data)
+            if (positivePromptInput == null && Array.isArray(samplerInput?.positive)) {
+                const promptNode = this.getPromptNode(data[samplerInput.positive[0]], data);
                 if (promptNode) {
                     positivePromptInput = promptNode.inputs;
                 }
-                const negativePromptNode = this.getPromptNode(data[samplerInput.negative[0]], data)
+                const negativePromptNode = this.getPromptNode(data[samplerInput.negative?.[0]], data);
                 if (negativePromptNode) {
                     negativePromptInput = negativePromptNode.inputs;
                 }
             }
-            const positivePrompt = positivePromptInput?.text || positivePromptInput?.positive || positivePromptInput?.tags || '';
-            const negativePrompt = negativePromptInput?.text || negativePromptInput?.positive || negativePromptInput?.tags || '';
-            return {
+            const positivePrompt = ImageParser.toPromptText(
+                positivePromptInput?.text ?? positivePromptInput?.positive ?? positivePromptInput?.tags);
+            const negativePrompt = ImageParser.toPromptText(
+                negativePromptInput?.text ?? negativePromptInput?.positive ?? negativePromptInput?.tags);
+            return ImageParser.withTagMatches({
                 model: checkPointInput?.ckpt_name || unetInput?.unet_name || 'Unknown',
-                cfg: samplerInput?.cfg || '',
-                steps: schedulerInput?.steps || '',
-                seed: samplerInput?.seed || '',
+                cfg: samplerInput?.cfg ?? '',
+                steps: schedulerInput?.steps ?? samplerInput?.steps ?? '',
+                seed: samplerInput?.seed ?? '',
                 sampler: samplerInput?.sampler_name || '',
                 scheduler: schedulerInput?.scheduler || '',
-                positivePrompt: positivePrompt,
-                negativePrompt: negativePrompt,
-                artistMatches: (await globalMatchers.findMatches(positivePrompt)).artist,
-                charaterMatches: (await globalMatchers.findMatches(positivePrompt)).character,
-            };
+                positivePrompt,
+                negativePrompt,
+            });
         } catch (error) {
             console.error('解析ComfyUI参数失败:', error);
             return '{}';
         }
     }
 
-    // 递归获取prompt
+    // 迭代追踪 prompt 链接，避免循环图导致调用栈溢出。
     getPromptNode(node, datas) {
-        console.log(node.class_type);
-        if (node.class_type === 'CLIPTextEncode' || node.class_type === 'smZ CLIPTextEncode') {
-            // 判断text是不是字符串
-            if (typeof node.inputs?.text === 'string') {
-                return node
+        const visitedNodes = new Set();
+        const visitedLinks = new Set();
+        let current = node;
+
+        while (current) {
+            if ((current.class_type === 'CLIPTextEncode' ||
+                current.class_type === 'smZ CLIPTextEncode') &&
+                typeof current.inputs?.text === 'string') {
+                return current;
             }
-            // 判断text是不是数组
-            if (Array.isArray(node.inputs?.text)) {
-                return this.getPromptNode(datas[node.inputs?.text[0]], datas)
-            }
+            if (visitedNodes.has(current)) return null;
+            visitedNodes.add(current);
+            const link = Array.isArray(current.inputs?.text) ? current.inputs.text[0]
+                : Array.isArray(current.inputs?.conditioning) ? current.inputs.conditioning[0] : null;
+            // 非文本叶子节点仍交给调用方读取其 text/positive/tags 字段。
+            if (link == null) return current;
+            if (visitedLinks.has(link)) return null;
+            visitedLinks.add(link);
+            current = datas?.[link];
         }
-        if (node.inputs?.conditioning) {
-            const key = node.inputs.conditioning[0]
-            return this.getPromptNode(datas[key], datas)
-        }
-        return node
+        return null;
     }
 
     async parseComfyUIWorkflow(exif) {
         try {
-            const data = await ImageParser.parseWorkflow(exif?.workflow.value || '{}');
-            return data;
+            const data = extractUiWorkflow(exif?.workflow?.value || '{}');
+            if (!data) return '{}';
+            return ImageParser.withTagMatches(data);
         } catch {
             return '{}';
         }
@@ -414,9 +456,9 @@ class ImageParser {
             const data = JSON.parse(paramString || '{}');
             return {
                 model: data['Model'] || 'Unknown',
-                cfg: data['guidance_scale'] || '',
-                steps: data['num_inference_steps'] || '',
-                seed: data['seed'] || '',
+                cfg: data['guidance_scale'] ?? '',
+                steps: data['num_inference_steps'] ?? '',
+                seed: data['seed'] ?? '',
                 sampler: data['sampler'] || '',
                 scheduler: data['scheduler'] || '',
                 positivePrompt: data['prompt'] || '',
@@ -425,7 +467,6 @@ class ImageParser {
         } catch {
             return '{}';
         }
-        return params;
     }
 
     parseParameters(paramString) {
@@ -466,6 +507,7 @@ class ImageParser {
         }
 
         // 清理prompt中的控制字符
+        // eslint-disable-next-line no-control-regex -- EXIF 自由文本可能含控制字符
         prompt = prompt.replace(/[\u0000-\u001F]/g, '').trim();
 
         return {
@@ -480,7 +522,8 @@ class ImageParser {
                 const str = String.fromCharCode(null, ...exif.UserComment.value);
                 console.log('解析到UserComment:', str);
                 const lines = str.trim().split('\n').
-                    map(line => line.replace(/[\u0000-\u001F]/g, '')). // 去除控制字符
+                    // eslint-disable-next-line no-control-regex -- EXIF 自由文本可能含控制字符
+                    map(line => line.replace(/[\u0000-\u001F]/g, '')).
                     filter(line => line.trim() !== ''); // 去除空行
                 return this.parseLines(lines);
             }
@@ -504,13 +547,13 @@ class ImageParser {
             });
             return {
                 model: result['Model'] || 'Unknown',
-                cfg: result['CFG scale'] || '',
-                steps: result['Steps'] || '',
-                seed: result['Seed'] || '',
+                cfg: result['CFG scale'] ?? '',
+                steps: result['Steps'] ?? '',
+                seed: result['Seed'] ?? '',
                 sampler: result['Sampler'] || '',
                 scheduler: result['Schedule type'] || '',
                 negativePrompt: lines.pop() || '',
-                positivePrompt: lines || '',
+                positivePrompt: ImageParser.toPromptText(lines),
             };
         } catch (error) {
             console.error('解析行失败:', error);
@@ -554,7 +597,7 @@ class ImageParser {
             if (sourceNode.inputs) {
                 const relevantInput = sourceNode.inputs.find(input =>
                     (input.type === "CONDITIONING" || input.name === "positive" || input.name === "negative") &&
-                    sourceNode.outputs[sourceInfo.outputIndex]?.name === input.name
+                    sourceNode.outputs?.[sourceInfo.outputIndex]?.name === input.name
                 );
 
                 if (relevantInput && relevantInput.link) {
@@ -632,7 +675,7 @@ class ImageParser {
         const positiveInput = samplerNode.inputs?.find(inp => inp.name === 'positive');
         const negativeInput = samplerNode.inputs?.find(inp => inp.name === 'negative');
 
-        if (positiveInput && positiveInput.link) {
+        if (positiveInput && positiveInput.link != null) {
             const positiveTextNode = ImageParser.findTextEncodeNodeForConditioning(positiveInput.link, nodes);
             if (positiveTextNode && positiveTextNode.widgets_values && positiveTextNode.widgets_values.length > 0) {
                 positivePrompt = positiveTextNode.widgets_values[0];
@@ -643,7 +686,7 @@ class ImageParser {
             }
         }
 
-        if (negativeInput && negativeInput.link) {
+        if (negativeInput && negativeInput.link != null) {
             const negativeTextNode = ImageParser.findTextEncodeNodeForConditioning(negativeInput.link, nodes);
             if (negativeTextNode && negativeTextNode.widgets_values && negativeTextNode.widgets_values.length > 0) {
                 negativePrompt = negativeTextNode.widgets_values[0];
@@ -654,17 +697,15 @@ class ImageParser {
             }
         }
 
-        return {
-            positivePrompt: positivePrompt,
-            negativePrompt: negativePrompt,
-            artistMatches: globalMatchers.artistMatcher.findMatches(positivePrompt),
-            charaterMatches: globalMatchers.characterMatcher.findMatches(positivePrompt),
+        return ImageParser.withTagMatches({
+            positivePrompt: ImageParser.toPromptText(positivePrompt),
+            negativePrompt: ImageParser.toPromptText(negativePrompt),
             cfg: cfg,
             sampler: samplerName,
             scheduler: scheduler,
             steps: steps,
             seed: seed,
-        };
+        });
     }
 }
 

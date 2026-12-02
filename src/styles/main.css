@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "remixicon/fonts/remixicon.css";
+@import "./icons.css";
 
 @plugin 'tailwind-scrollbar';
 @custom-variant dark (&:where(.dark, .dark *));
@@ -30,6 +30,15 @@ html {
 #dropZone.dragover {
     border-color: rgb(59, 130, 246);
     transform: scale(1.02);
+}
+
+#dropZone:focus-visible {
+    outline: 3px solid rgb(59, 130, 246);
+    outline-offset: 4px;
+}
+
+.dark #dropZone:focus-visible {
+    outline-color: rgb(96, 165, 250);
 }
 
 #globalDropZone {
@@ -65,6 +74,29 @@ html {
 
 #result {
     scroll-margin-top: 24px;
+}
+
+/* Keep the metadata panel fixed on desktop. Only the prompt areas scroll;
+   the panel itself must never grow a second page-level scrollbar. */
+@media (min-width: 1024px) {
+    #metadata {
+        overflow: hidden;
+    }
+
+    #prompt-section:not(.hidden),
+    #negative-prompt-section:not(.hidden) {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0;
+        min-height: 88px;
+    }
+
+    #prompt-content,
+    #negative-prompt-content {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none !important;
+    }
 }
 
 /* 添加平滑动画 */
@@ -120,7 +152,8 @@ html {
 
 #jsonViewer {
     transition: max-height 0.3s ease, opacity 0.3s ease;
-    overflow: hidden;
+    overflow: auto;
+    max-height: 60vh;
 }
 
 #jsonViewer.collapsed {
@@ -150,6 +183,16 @@ html {
     flex-shrink: 0;
     overflow: hidden;
     border-radius: 0; /* remove rounding for homepage image wall */
+}
+
+.photo-item:focus-visible {
+    outline: 3px solid rgb(59, 130, 246);
+    outline-offset: -3px;
+    z-index: 1;
+}
+
+.dark .photo-item:focus-visible {
+    outline-color: rgb(96, 165, 250);
 }
 
 .skeleton {
@@ -227,5 +270,31 @@ html {
     }
     50% {
         opacity: 0.5;
+    }
+}
+
+/* Respect the user's reduced-motion preference for transitions and animations */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+        transition: none;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        transition-delay: 0ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .skeleton {
+        animation: none;
+    }
+
+    .photo-img {
+        transition: none;
     }
 }

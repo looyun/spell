@@ -1,4 +1,5 @@
 import { t } from '../i18n.js';
+import { fetchImageFile } from './image-source.js';
 
 export function initDragDrop(onFileSelect) {
     const dropZone = document.getElementById('dropZone');
@@ -9,13 +10,21 @@ export function initDragDrop(onFileSelect) {
         dropZone.addEventListener('click', () => {
             fileInput?.click();
         });
+
+        dropZone.addEventListener('keydown', (event) => {
+            if (event.target !== dropZone) return;
+            if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+            event.preventDefault();
+            fileInput?.click();
+        });
     }
 
     if (fileInput) {
         fileInput.addEventListener('change', async (e) => {
             const file = e.target.files[0];
+            e.target.value = '';
             if (file) {
-                onFileSelect(file);
+                await onFileSelect(file);
             }
         });
     }
@@ -63,10 +72,7 @@ export function initDragDrop(onFileSelect) {
                 }
 
                 if (url) {
-                    const response = await fetch(url);
-                    const blob = await response.blob();
-                    const filename = url.split('/').pop() || 'dropped-image.png';
-                    file = new File([blob], filename, { type: blob.type || 'image/png' });
+                    file = await fetchImageFile(url);
                 } else if (navigator.userAgent.toLowerCase().includes('firefox')) {
                     alert(t('firefox_cross_tab_drag_not_supported'));
                     return;
@@ -81,7 +87,7 @@ export function initDragDrop(onFileSelect) {
                 return;
             }
 
-            onFileSelect(file);
+            await onFileSelect(file);
         } catch (error) {
             console.error('Error handling global drop:', error);
             alert(t('upload_failed'));

@@ -6,11 +6,15 @@ import {
     initLanguage,
     initJsonToggle,
     initScrollToTop,
-    initPhotoWall
+    initPhotoWall,
+    addToPhotoWall
 } from './ui/components.js';
 import { initDragDrop } from './ui/drag-drop.js';
 import { handleFile, displayMetadata, initCopyButtons } from './ui/display.js';
+import { fetchImageFile, MAX_IMAGE_BYTES } from './ui/image-source.js';
 
+let latestTaskId = 0;
+let activeController = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
     initTheme();
@@ -29,32 +33,49 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     initPhotoWall();
 
-    window.addEventListener('photowall:image-click', async (e) => {
-        try {
-            const response = await fetch(e.detail.url);
-            const blob = await response.blob();
-            const filename = e.detail.url.split('/').pop() || 'image.png';
-            const file = new File([blob], filename, { type: blob.type || 'image/png' });
-            processImage(file);
-        } catch (error) {
-            console.error('从照片墙加载图片失败:', error);
-            alert('加载图片失败，请重试');
-        }
+    window.addEventListener('photowall:image-click', (e) => {
+        processImage(e.detail.file || null, { sourceUrl: e.detail.url });
     });
 });
 
-async function processImage(file) {
+async function processImage(inputFile, options = {}) {
+    const taskId = ++latestTaskId;
+    activeController?.abort();
+    const controller = new AbortController();
+    activeController = controller;
+    const dropZone = document.getElementById('dropZone');
+    dropZone?.setAttribute('aria-busy', 'true');
+
     try {
+        const file = inputFile || await fetchImageFile(options.sourceUrl, { signal: controller.signal });
+        if (taskId !== latestTaskId) return;
+        if (file.size > MAX_IMAGE_BYTES) {
+            throw new Error('图片超过 25 MB 限制');
+        }
+
         const parser = new ImageParser();
         const metadata = await parser.parse(file);
-        console.log('解析结果:', metadata);
+        if (taskId !== latestTaskId) return;
         if (!metadata) {
             throw new Error('解析失败，请检查图片格式或内容');
         }
-        await handleFile(file);
+        if (metadata.error) {
+            throw new Error(metadata.error);
+        }
+
+        await handleFile(file, { signal: controller.signal });
+        if (taskId !== latestTaskId) return;
+        await addToPhotoWall(file, 'Uploaded image');
+        if (taskId !== latestTaskId) return;
         displayMetadata(metadata, globalMatchers);
     } catch (error) {
+        if (taskId !== latestTaskId || error.name === 'AbortError') return;
         console.error('处理图片失败:', error);
         alert(error.message);
+    } finally {
+        if (taskId === latestTaskId) {
+            dropZone?.removeAttribute('aria-busy');
+            activeController = null;
+        }
     }
 }

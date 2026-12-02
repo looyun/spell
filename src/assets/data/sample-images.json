@@ -1,0 +1,110 @@
+[
+  {
+    "filename": "a0.webp",
+    "url": "images/samples/a0.webp",
+    "srcSet": "images/samples/a0-320.webp 320w, images/samples/a0-640.webp 640w",
+    "sizes": "300px",
+    "width": 1024,
+    "height": 1536,
+    "aspectRatio": 0.6667
+  },
+  {
+    "filename": "a1.webp",
+    "url": "images/samples/a1.webp",
+    "srcSet": "images/samples/a1-320.webp 320w, images/samples/a1-640.webp 640w",
+    "sizes": "300px",
+    "width": 1824,
+    "height": 1248,
+    "aspectRatio": 1.4615
+  },
+  {
+    "filename": "a2.webp",
+    "url": "images/samples/a2.webp",
+    "srcSet": "images/samples/a2-320.webp 320w, images/samples/a2-640.webp 640w",
+    "sizes": "300px",
+    "width": 1824,
+    "height": 1248,
+    "aspectRatio": 1.4615
+  },
+  {
+    "filename": "a3.webp",
+    "url": "images/samples/a3.webp",
+    "srcSet": "images/samples/a3-320.webp 320w, images/samples/a3-640.webp 640w",
+    "sizes": "300px",
+    "width": 1024,
+    "height": 1536,
+    "aspectRatio": 0.6667
+  },
+  {
+    "filename": "a4.webp",
+    "url": "images/samples/a4.webp",
+    "srcSet": "images/samples/a4-320.webp 320w, images/samples/a4-640.webp 640w",
+    "sizes": "300px",
+    "width": 1824,
+    "height": 1248,
+    "aspectRatio": 1.4615
+  },
+  {
+    "filename": "a5.webp",
+    "url": "images/samples/a5.webp",
+    "srcSet": "images/samples/a5-320.webp 320w, images/samples/a5-640.webp 640w",
+    "sizes": "300px",
+    "width": 1248,
+    "height": 1824,
+    "aspectRatio": 0.6842
+  },
+  {
+    "filename": "a6.webp",
+    "url": "images/samples/a6.webp",
+    "srcSet": "images/samples/a6-320.webp 320w, images/samples/a6-640.webp 640w",
+    "sizes": "300px",
+    "width": 1024,
+    "height": 1536,
+    "aspectRatio": 0.6667
+  },
+  {
+    "filename": "a7.webp",
+    "url": "images/samples/a7.webp",
+    "srcSet": "images/samples/a7-320.webp 320w, images/samples/a7-640.webp 640w",
+    "sizes": "300px",
+    "width": 1824,
+    "height": 1248,
+    "aspectRatio": 1.4615
+  },
+  {
+    "filename": "a8.webp",
+    "url": "images/samples/a8.webp",
+    "srcSet": "images/samples/a8-320.webp 320w, images/samples/a8-640.webp 640w",
+    "sizes": "300px",
+    "width": 1824,
+    "height": 1248,
+    "aspectRatio": 1.4615
+  },
+  {
+    "filename": "a9.webp",
+    "url": "images/samples/a9.webp",
+    "srcSet": "images/samples/a9-320.webp 320w, images/samples/a9-640.webp 640w",
+    "sizes": "300px",
+    "width": 1024,
+    "height": 1536,
+    "aspectRatio": 0.6667
+  },
+  {
+    "filename": "b0.webp",
+    "url": "images/samples/b0.webp",
+    "srcSet": "images/samples/b0-320.webp 320w, images/samples/b0-640.webp 640w",
+    "sizes": "300px",
+    "width": 1024,
+    "height": 1536,
+    "aspectRatio": 0.6667
+  },
+  {
+    "filename": "b2.webp",
+    "url": "images/samples/b2.webp",
+    "srcSet": "images/samples/b2-320.webp 320w, images/samples/b2-640.webp 640w",
+    "sizes": "300px",
+    "width": 1824,
+    "height": 1248,
+    "aspectRatio": 1.4615
+  }
+]

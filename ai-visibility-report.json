@@ -1,0 +1,66 @@
+{
+  "site_path": "D:\\project\\ArchivedProject\\spell",
+  "site_url": "https://looyun.github.io/spell",
+  "files_found": {
+    "index.html": {
+      "path": "D:\\project\\ArchivedProject\\spell\\index.html",
+      "size": 16573,
+      "description": "Main entry point"
+    }
+  },
+  "missing_files": [
+    {
+      "filename": "llms.txt",
+      "description": "AI-readable site description",
+      "priority": "high"
+    },
+    {
+      "filename": "robots.txt",
+      "description": "Crawler access rules",
+      "priority": "high"
+    },
+    {
+      "filename": "sitemap.xml",
+      "description": "XML sitemap for search engines",
+      "priority": "medium"
+    }
+  ],
+  "issues": [],
+  "recommendations": [
+    "Create llms.txt at site root with site description, key pages, and author info",
+    "Create robots.txt with AI crawler differentiation (training vs search)",
+    "Add JSON-LD structured data to 2 HTML pages",
+    "Create and submit sitemap.xml to Bing Webmaster Tools and Google Search Console",
+    "Site is medium complexity - generate llms.txt with sections and page summaries"
+  ],
+  "content_analysis": {
+    "html_pages": {
+      "total": 6,
+      "with_jsonld": 4,
+      "without_jsonld": 2,
+      "examples": [
+        {
+          "path": "index.html",
+          "has_jsonld": true
+        },
+        {
+          "path": "dist\\index.html",
+          "has_jsonld": true
+        },
+        {
+          "path": "node_modules\\tslib\\tslib.es6.html",
+          "has_jsonld": false
+        },
+        {
+          "path": "node_modules\\tslib\\tslib.html",
+          "has_jsonld": false
+        },
+        {
+          "path": "node_modules\\.cache\\gh-pages\\git@github.com!looyun!spell.git\\index.html",
+          "has_jsonld": true
+        }
+      ]
+    },
+    "site_complexity": "medium"
+  }
+}

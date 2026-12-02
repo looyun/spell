@@ -8,6 +8,17 @@
   - [ ] parse data from workflow
   - [x] 没有model的图片不应该出现
 
+## 开发与测试
+
+```bash
+npm install
+npm run dev
+npm test
+npm run build
+```
+
+测试覆盖元数据解析、标签匹配和安全渲染。
+
 ## 贡献指南
 
 高亮基于字典，有缺少的character和artist可以发个PR。

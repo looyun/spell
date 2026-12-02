@@ -1,0 +1,22 @@
+@font-face {
+  font-family: "remixicon";
+  src: url("../assets/fonts/remixicon.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+[class^="ri-"], [class*=" ri-"] {
+  font-family: "remixicon" !important;
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ri-arrow-down-s-line:before { content: "\ea4e"; }
+.ri-arrow-up-line:before { content: "\ea76"; }
+.ri-file-copy-line:before { content: "\ecd5"; }
+.ri-github-fill:before { content: "\edca"; }
+.ri-moon-line:before { content: "\ef75"; }
+.ri-sun-line:before { content: "\f1bf"; }
+.ri-upload-cloud-2-line:before { content: "\f24c"; }

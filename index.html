@@ -16,13 +16,45 @@
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>魔法咒语解析 - NovelAI | ComfyUI | Stable Diffussion | NAI | 画师串 | 画风串 | prompt | artist tags | Artist Style | Exif</title>
+    <title>魔法咒语解析 - NovelAI | ComfyUI | Stable Diffusion | 画师串 | 画风串 | prompt | artist tags | Exif</title>
     <script type="application/ld+json">
     {
-      "@context" : "https://schema.org",
-      "@type" : "WebSite",
-      "name" : "魔法咒语解析（提示词、画师串、画风串）",
-      "url" : "https://looyun.github.io/spell/"
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "name": "魔法咒语解析（提示词、画师串、画风串）",
+          "url": "https://looyun.github.io/spell/",
+          "description": "解析AI生成的图片元信息，获取生成信息：包括prompt以及其中的画师串或者画风串。Extract generation details from AI-generated image metadata, including prompts, artist tags, and style tags.",
+          "inLanguage": ["zh", "en", "ja", "ko"],
+          "author": {
+            "@type": "Person",
+            "name": "looyun",
+            "url": "https://github.com/looyun"
+          },
+          "license": "https://opensource.org/licenses/MIT"
+        },
+        {
+          "@type": "SoftwareApplication",
+          "name": "魔法咒语解析",
+          "applicationCategory": "UtilityApplication",
+          "operatingSystem": "Any",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "featureList": [
+            "Extract EXIF and PNG metadata from AI-generated images",
+            "Parse prompts, artist tags, and style tags",
+            "Support NovelAI, ComfyUI, Stable Diffusion, WebUI",
+            "Local browser processing, no server upload"
+          ],
+          "softwareVersion": "1.0.0",
+          "url": "https://looyun.github.io/spell/",
+          "codeRepository": "https://github.com/looyun/spell"
+        }
+      ]
     }
     </script>
     <meta name="description" content="解析AI生成的图片元信息，获取生成信息：包括prompt以及其中的画师串或者画风串。Extract generation details from AI-generated image metadata, including prompts, artist tags, and style tags."> 
@@ -52,12 +84,13 @@
     <div class="container mx-auto px-4 py-12 max-w-7xl relative">
         <!-- 在 container div 的开头添加语言切换器和主题切换按钮 -->
         <div class="absolute top-4 right-4 flex items-center gap-4">
-            <button id="themeToggle"
+            <button id="themeToggle" type="button" aria-label="切换主题" data-i18n-aria-label="toggleTheme"
                 class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md px-3 py-1 text-sm flex items-center gap-2 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
-                <i class="ri-sun-line dark:hidden"></i>
-                <i class="ri-moon-line hidden dark:block"></i>
+                <i class="ri-sun-line dark:hidden" aria-hidden="true"></i>
+                <i class="ri-moon-line hidden dark:block" aria-hidden="true"></i>
             </button>
-            <select id="langSelect"
+            <label for="langSelect" class="sr-only" data-i18n="languageLabel">界面语言</label>
+            <select id="langSelect" aria-label="界面语言" data-i18n-aria-label="languageLabel"
                 class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md px-3 py-1 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                 <option value="zh">中文</option>
                 <option value="en">English</option>
@@ -73,11 +106,12 @@
         </div>
 
         <!-- 修改上传区域 -->
-        <div id="dropZone"
+        <div id="dropZone" role="button" tabindex="0" aria-label="上传图片：点击、按 Enter 或空格键，或拖放图片" data-i18n-aria-label="uploadAreaLabel"
             class="border-4 border-dashed border-blue-200 dark:border-blue-500 rounded-xl p-12 text-center cursor-pointer mb-8 bg-white dark:bg-gray-800 bg-opacity-90 backdrop-filter backdrop-blur-sm transition-all duration-300 hover:border-blue-400 dark:hover:border-blue-400">
-            <i class="ri-upload-cloud-2-line text-5xl text-blue-400 dark:text-blue-300 mb-4"></i>
+            <i class="ri-upload-cloud-2-line text-5xl text-blue-400 dark:text-blue-300 mb-4" aria-hidden="true"></i>
             <p data-i18n="dropzoneText" class="text-gray-600 dark:text-gray-200 text-lg mb-2">点击上传或将图片拖到页面任意位置</p>
             <p data-i18n="dropzoneSubtext" class="text-gray-400 dark:text-gray-400 text-sm">浏览器本地实现，不会上传到云端</p>
+            <label for="fileInput" class="sr-only" data-i18n="fileInputLabel">选择图片文件</label>
             <input type="file" id="fileInput" class="hidden" accept="image/*">
         </div>
     
@@ -87,55 +121,61 @@
                 <div id="photoRow1" class="flex flex-nowrap items-start h-[200px] gap-0 w-full"></div>
                 <div id="photoRow2" class="flex flex-nowrap items-start h-[200px] gap-0 w-full"></div>
             </div>
-            <button id="scrollLeftBtn" class="absolute left-4 top-1/2 -translate-y-1/2 bg-white/80 dark:bg-gray-700/80 hover:bg-white dark:hover:bg-gray-600 rounded-full w-10 h-10 flex items-center justify-center shadow-md border border-gray-200 dark:border-gray-600 transition-all opacity-0 group-hover:opacity-100">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <button id="scrollLeftBtn" type="button" aria-label="向左滚动" data-i18n-aria-label="scrollLeft" class="absolute left-4 top-1/2 -translate-y-1/2 bg-white/80 dark:bg-gray-700/80 hover:bg-white dark:hover:bg-gray-600 rounded-full w-10 h-10 flex items-center justify-center shadow-md border border-gray-200 dark:border-gray-600 transition-all opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                 </svg>
             </button>
-            <button id="scrollRightBtn" class="absolute right-4 top-1/2 -translate-y-1/2 bg-white/80 dark:bg-gray-700/80 hover:bg-white dark:hover:bg-gray-600 rounded-full w-10 h-10 flex items-center justify-center shadow-md border border-gray-200 dark:border-gray-600 transition-all opacity-0 group-hover:opacity-100">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <button id="scrollRightBtn" type="button" aria-label="向右滚动" data-i18n-aria-label="scrollRight" class="absolute right-4 top-1/2 -translate-y-1/2 bg-white/80 dark:bg-gray-700/80 hover:bg-white dark:hover:bg-gray-600 rounded-full w-10 h-10 flex items-center justify-center shadow-md border border-gray-200 dark:border-gray-600 transition-all opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                 </svg>
             </button>
         </div>
     
         <!-- 修改结果展示区域 -->
-        <div id="result" class="hidden min-h-[80vh]">
+        <div id="result" class="hidden min-h-[80vh]" aria-live="polite">
             <div class="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-6 lg:p-8 shadow-lg border border-gray-200 dark:border-gray-700">
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-8" style="height: 800px">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-8 lg:h-[800px]">
                     <!-- 左侧图片预览 -->
-                    <div class="image-preview w-full h-full max-h-full flex flex-col min-h-0 rounded-lg bg-gray-100 dark:bg-gray-900">
+                    <div class="image-preview w-full h-[320px] sm:h-[420px] lg:h-full max-h-full flex flex-col min-h-0 min-w-0 rounded-lg bg-gray-100 dark:bg-gray-900">
                         <div class="relative rounded-lg overflow-hidden flex-1 flex items-center justify-center min-h-0">
-                            <img id="previewImage" class="max-w-full max-h-full w-auto h-auto object-contain" src="" alt="图片预览" style="max-width:100%;max-height:100%;">
+                            <img id="previewImage" class="block max-w-full max-h-full w-auto h-auto object-contain" src="" alt="图片预览">
                         </div>
                     </div>
 
                     <!-- 右侧信息显示 -->
-                    <div class="metadata-info flex flex-col h-full">
-                        <div id="metadata" class="space-y-4 flex-1 flex flex-col">
-                            <!-- 生成器信息 -->
-                            <div id="generator-section" class="mb-4 hidden">
-                                <div class="font-medium text-gray-700 dark:text-gray-200" data-i18n="generator"></div>
-                                <div id="generator-content" class="text-gray-600 dark:text-gray-300"></div>
-                            </div>
+                    <div class="metadata-info flex flex-col h-full min-h-0 min-w-0">
+                        <div id="metadata" class="space-y-4 flex-1 flex flex-col min-h-0 pr-1">
+                            <!-- 生成器与分辨率 -->
+                            <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 mb-2">
+                                <div id="generator-section" class="hidden min-w-0">
+                                    <div class="font-medium text-gray-700 dark:text-gray-200" data-i18n="generator"></div>
+                                    <div id="generator-content" class="text-gray-600 dark:text-gray-300"></div>
+                                </div>
 
-                            <!-- 分辨率信息 -->
-                            <div id="dimensions-section" class="mb-4 hidden">
-                                <div class="font-medium text-gray-700 dark:text-gray-200" data-i18n="dimensions"></div>
-                                <div id="dimensions-content" class="text-gray-600 dark:text-gray-300"></div>
-                            </div>
-
-                            <!-- 模型信息 -->
-                            <div id="model-section" class="mb-4 hidden">
-                                <div class="font-medium text-gray-700 dark:text-gray-200" data-i18n="model"></div>
-                                <div class="flex justify-between items-center">
-                                    <div id="model-content" class="text-gray-600 dark:text-gray-300"></div>
-                                    <a id="model-link" href="#" target="_blank"
-                                        class="text-blue-600 dark:text-blue-400 hover:underline ml-4"
-                                        data-i18n="findModel"></a>
+                                <div id="dimensions-section" class="hidden min-w-0 text-right">
+                                    <div class="font-medium text-gray-700 dark:text-gray-200" data-i18n="dimensions"></div>
+                                    <div id="dimensions-content" class="text-gray-600 dark:text-gray-300"></div>
                                 </div>
                             </div>
 
+                            <!-- 模型与 LoRA -->
+                            <div id="model-section" class="mb-4 hidden">
+                                <div class="flex justify-between items-center gap-3 mb-2">
+                                    <div class="font-medium text-gray-700 dark:text-gray-200" data-i18n="resources"></div>
+                                    <a id="model-link" href="#" target="_blank"
+                                        class="shrink-0 whitespace-nowrap text-blue-600 dark:text-blue-400 hover:underline"
+                                        data-i18n="findModel"></a>
+                                </div>
+                                <div id="model-row" class="flex items-start gap-2 hidden">
+                                    <span class="shrink-0 rounded bg-gray-200 px-1.5 py-0.5 text-xs font-medium dark:bg-gray-700">CHECKPOINT</span>
+                                    <div id="model-content" class="text-gray-600 dark:text-gray-300 min-w-0 flex-1 break-all"></div>
+                                </div>
+                                <div id="resources-section" class="mt-2 hidden">
+                                    <ul id="resources-content" class="space-y-1 text-sm text-gray-600 dark:text-gray-300 max-h-40 lg:max-h-28 overflow-y-auto scrollbar-thin"></ul>
+                                </div>
+                            </div>
 
                             <!-- 生成设置 -->
                             <div id="generation-section" class="mb-6 hidden space-y-4">
@@ -172,11 +212,11 @@
                                 <div class="flex justify-between items-center mb-2">
                                     <span class="font-medium text-gray-700 dark:text-gray-200"
                                         data-i18n="positivePrompt"></span>
-                                    <button id="copy-prompt"
+                                    <button id="copy-prompt" type="button" aria-live="polite" aria-atomic="true"
                                         class="copy-btn flex items-center px-3 py-1 text-sm bg-gray-200 dark:bg-gray-900 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg transition-colors duration-200">
-                                        <i class="ri-file-copy-line mr-1"></i>
-                                        <span data-i18n="copy" id="default-message"></span>
-                                        <span data-i18n="copied" id="success-message" class="hidden"></span>
+                                        <i class="ri-file-copy-line mr-1" aria-hidden="true"></i>
+                                        <span data-i18n="copy" class="copy-default"></span>
+                                        <span data-i18n="copied" class="copy-success hidden"></span>
                                     </button>
                                 </div>
                                 <p id="prompt-content"
@@ -188,11 +228,11 @@
                                 <div class="flex justify-between items-center mb-2">
                                     <span class="font-medium text-gray-700 dark:text-gray-200"
                                         data-i18n="negativePrompt"></span>
-                                    <button id="copy-negative-prompt"
+                                    <button id="copy-negative-prompt" type="button" aria-live="polite" aria-atomic="true"
                                         class="copy-btn flex items-center px-3 py-1 text-sm bg-gray-200 dark:bg-gray-900 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg transition-colors duration-200">
-                                        <i class="ri-file-copy-line mr-1"></i>
-                                        <span data-i18n="copy" id="default-message"></span>
-                                        <span data-i18n="copied" id="success-message" class="hidden"></span>
+                                        <i class="ri-file-copy-line mr-1" aria-hidden="true"></i>
+                                        <span data-i18n="copy" class="copy-default"></span>
+                                        <span data-i18n="copied" class="copy-success hidden"></span>
                                     </button>
                                 </div>
                                 <p id="negative-prompt-content"
@@ -206,15 +246,15 @@
 
                 <!-- JSON预览区域 -->
                 <div class="mt-8">
-                    <button id="jsonToggle" class="bg-gray-200 dark:bg-gray-900 flex rounded-lg items-center justify-between w-full text-left mb-4 group">
+                    <button id="jsonToggle" type="button" aria-expanded="true" aria-controls="jsonViewer" class="bg-gray-200 dark:bg-gray-900 flex rounded-lg items-center justify-between w-full text-left mb-4 group">
                         <div class="container mx-auto flex items-center justify-between px-4">
                             <div class="flex items-center gap-2">
                                 <h3 data-i18n="fullMetadata" class="text-xl font-semibold text-gray-800 dark:text-gray-50">完整元数据</h3>
                             </div>
-                            <i class="ri-arrow-down-s-line text-2xl text-gray-500 dark:text-gray-400 group-hover:text-blue-500 transition-all duration-200"></i>
+                            <i class="ri-arrow-down-s-line text-2xl text-gray-500 dark:text-gray-400 group-hover:text-blue-500 transition-all duration-200" aria-hidden="true"></i>
                         </div>
                     </button>
-                    <div id="jsonViewer" class="bg-gray-200 dark:bg-gray-900 rounded-lg scrollbar-thin scrollbar-thumb-blue-500 scrollbar-track-gray-100 dark:scrollbar-thumb-blue-400 dark:scrollbar-track-gray-800">
+                    <div id="jsonViewer" aria-hidden="false" class="bg-gray-200 dark:bg-gray-900 rounded-lg scrollbar-thin scrollbar-thumb-blue-500 scrollbar-track-gray-100 dark:scrollbar-thumb-blue-400 dark:scrollbar-track-gray-800">
                         <code class="text-gray-700 dark:text-gray-200 language-json whitespace-pre-wrap break-words"
                             id="jsonContent"></code>
                     </div>
@@ -224,8 +264,8 @@
     </div>
 
     <!-- Scroll to top button -->
-    <button id="scrollToTop" class="fixed bottom-8 right-8 z-50 hidden w-12 h-12 rounded-full bg-blue-500 dark:bg-blue-600 text-white shadow-lg hover:bg-blue-600 dark:hover:bg-blue-700 transition-all duration-300 flex items-center justify-center">
-        <i class="ri-arrow-up-line text-2xl"></i>
+    <button id="scrollToTop" type="button" aria-label="回到顶部" data-i18n-aria-label="scrollToTop" class="fixed bottom-8 right-8 z-50 hidden w-12 h-12 rounded-full bg-blue-500 dark:bg-blue-600 text-white shadow-lg hover:bg-blue-600 dark:hover:bg-blue-700 transition-all duration-300 flex items-center justify-center">
+        <i class="ri-arrow-up-line text-2xl" aria-hidden="true"></i>
     </button>
 
     <!-- Footer with GitHub link -->

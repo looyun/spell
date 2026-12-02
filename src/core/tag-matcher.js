@@ -1,7 +1,7 @@
 import Trie from './trie.js';
 class TagMatcher {
-    constructor() {
-        this.trie = new Trie();
+    constructor(maxMatches) {
+        this.trie = new Trie(maxMatches);
         this.tagsLoaded = false;
     }
 
@@ -29,6 +29,9 @@ class TagMatcher {
             if (typeof filePathOrContent === 'string' && filePathOrContent.startsWith('http')) {
                 // 处理远程文件
                 const response = await fetch(filePathOrContent);
+                if (!response.ok) {
+                    throw new Error(`Failed to load tags: ${response.status} ${response.statusText}`);
+                }
                 content = await response.text();
             } else {
                 // 处理直接传入的内容或Vite导入的raw内容

@@ -1,14 +1,37 @@
 import { t, getCurrentLang, setLanguage } from '../i18n.js';
-import imageSizes from '../assets/data/image-sizes.json';
+import sampleImages from '../assets/data/sample-images.json';
 
 const GAP = 0;
 const ROW_HEIGHT = 200;
 const DEFAULT_UPLOAD_WIDTH = 200;
+const MAX_UPLOADED_IMAGES = 30;
+const MAX_PHOTO_ITEM_WIDTH = 600;
+const MIN_PHOTO_ITEM_WIDTH = 80;
+const DRAG_THRESHOLD = 3;
+
+const uploadedItems = [];
+const uploadedFiles = new WeakSet();
+let photoObserver = null;
+let photoObserverRoot = null;
+
+function prefersReducedMotion() {
+    return typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function getScrollBehavior() {
+    return prefersReducedMotion() ? 'auto' : 'smooth';
+}
 
 export function updateI18n() {
     document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
         el.textContent = t(key);
+    });
+
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+        const key = el.getAttribute('data-i18n-aria-label');
+        el.setAttribute('aria-label', t(key));
     });
 }
 
@@ -24,10 +47,13 @@ export function initTheme() {
 }
 
 export function initLanguage() {
+    const lang = getCurrentLang();
+    document.documentElement.lang = lang;
+
     const langSelect = document.getElementById('langSelect');
     if (!langSelect) return;
 
-    langSelect.value = getCurrentLang();
+    langSelect.value = lang;
     langSelect.addEventListener('change', (e) => {
         setLanguage(e.target.value);
         updateI18n();
@@ -48,17 +74,28 @@ export function initJsonToggle() {
         jsonViewer.classList.add('collapsed');
     }
 
+    const syncExpandedState = () => {
+        const expanded = !jsonToggle.classList.contains('collapsed');
+        jsonToggle.setAttribute('aria-controls', jsonViewer.id || 'jsonViewer');
+        jsonToggle.setAttribute('aria-expanded', String(expanded));
+        jsonViewer.setAttribute('aria-hidden', String(!expanded));
+    };
+
+    syncExpandedState();
+
     jsonToggle.addEventListener('click', () => {
-        const isCollapsed = !jsonToggle.classList.contains('collapsed');
+        const wasExpanded = !jsonToggle.classList.contains('collapsed');
         jsonToggle.classList.toggle('collapsed');
         jsonViewer.classList.toggle('collapsed');
+        syncExpandedState();
 
-        if (isCollapsed) {
-            resultDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const behavior = getScrollBehavior();
+        if (wasExpanded) {
+            resultDiv?.scrollIntoView({ behavior, block: 'start' });
             scrollToTopBtn?.classList.remove('visible');
             scrollToTopBtn?.classList.add('hidden');
         } else {
-            jsonToggle.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            jsonToggle.scrollIntoView({ behavior, block: 'start' });
             scrollToTopBtn?.classList.add('visible');
             scrollToTopBtn?.classList.remove('hidden');
         }
@@ -71,8 +108,13 @@ export function initScrollToTop() {
     if (!scrollToTopBtn || !resultDiv) return;
 
     scrollToTopBtn.addEventListener('click', () => {
-        resultDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        resultDiv.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
     });
+}
+
+function getPhotoItemWidth(aspectRatio) {
+    const width = (Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : 1) * ROW_HEIGHT;
+    return Math.min(MAX_PHOTO_ITEM_WIDTH, Math.max(MIN_PHOTO_ITEM_WIDTH, width));
 }
 
 function getRowWidth(row) {
@@ -92,31 +134,48 @@ function appendImageToShorterRow(itemElement) {
     targetRow.appendChild(itemElement);
 }
 
-function createPhotoItem(width, imgUrl, altText = 'Image') {
+function createPhotoItem(width, imgUrl, altText = 'Image', { srcSet = '', sizes = '', originalUrl = imgUrl, objectUrl = false, file = null } = {}) {
     const item = document.createElement('div');
     item.className = 'photo-item shadow-sm cursor-move';
     item.style.width = `${width}px`;
     item.style.height = `${ROW_HEIGHT}px`;
     item.dataset.width = width;
-    item.dataset.src = imgUrl;
+    item.dataset.loadState = 'idle';
+    if (objectUrl) item.dataset.objectUrl = 'true';
+
+    const accessibleLabel = (file && file.name) || altText || 'Image';
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
+    item.setAttribute('aria-label', accessibleLabel);
 
     const skeleton = document.createElement('div');
     skeleton.className = 'skeleton';
+    skeleton.setAttribute('aria-hidden', 'true');
 
     const img = document.createElement('img');
     img.className = 'photo-img';
-    img.alt = altText;
-    img.loading = 'lazy';
-    img.draggable = true;
-    img.src = imgUrl;
+    img.alt = accessibleLabel;
+    img.decoding = 'async';
+    img.draggable = false;
+    // Keep the real source out of the DOM until the item enters the viewport.
+    img.dataset.src = imgUrl;
+    img.dataset.originalUrl = originalUrl;
+    if (srcSet) img.setAttribute('data-srcset', srcSet);
+    if (sizes) img.setAttribute('data-sizes', sizes);
 
-    img.addEventListener('dragstart', (e) => {
-        e.dataTransfer.setData('text/uri-list', imgUrl);
-        e.dataTransfer.effectAllowed = 'copy';
-    });
+    const activate = () => {
+        window.dispatchEvent(new CustomEvent('photowall:image-click', {
+            detail: { url: img.dataset.originalUrl, file }
+        }));
+    };
 
-    img.addEventListener('click', () => {
-        window.dispatchEvent(new CustomEvent('photowall:image-click', { detail: { url: imgUrl } }));
+    img.addEventListener('click', activate);
+
+    item.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+        event.preventDefault();
+        if (event.repeat) return;
+        activate();
     });
 
     item.appendChild(skeleton);
@@ -127,90 +186,134 @@ function createPhotoItem(width, imgUrl, altText = 'Image') {
 function loadImageIntoItem(item) {
     const img = item.querySelector('.photo-img');
     const skeleton = item.querySelector('.skeleton');
-    if (!img) return;
+    if (!img || item.dataset.loadState !== 'idle') return;
+
+    item.dataset.loadState = 'loading';
+    img.removeAttribute('srcset');
+    img.removeAttribute('sizes');
 
     const onLoad = () => {
+        item.dataset.loadState = 'loaded';
         img.classList.add('loaded');
-        if (skeleton) skeleton.classList.add('hidden');
+        img.classList.remove('error');
+        skeleton?.classList.add('hidden');
+
+        // Uploaded files do not carry dimensions in the File API. Resize from
+        // the single lazy image request rather than preloading another copy.
+        if (item.dataset.objectUrl === 'true' && img.naturalWidth > 0 && img.naturalHeight > 0) {
+            const width = getPhotoItemWidth(img.naturalWidth / img.naturalHeight);
+            item.style.width = `${width}px`;
+            item.dataset.width = width;
+            appendImageToShorterRow(item);
+        }
     };
 
     const onError = () => {
-        console.error('Failed to load image:', img.src);
-        if (skeleton) skeleton.classList.add('hidden');
+        item.dataset.loadState = 'error';
+        img.classList.add('error');
+        skeleton?.classList.add('hidden');
+        console.error('Failed to load image:', img.dataset.src);
     };
 
-    if (img.complete && img.naturalWidth > 0) {
-        onLoad();
-    } else {
-        img.addEventListener('load', onLoad, { once: true });
-        img.addEventListener('error', onError, { once: true });
-    }
+    img.addEventListener('load', onLoad, { once: true });
+    img.addEventListener('error', onError, { once: true });
+
+    // Assign srcset first so src remains the responsive image's fallback.
+    if (img.dataset.srcset) img.srcset = img.dataset.srcset;
+    if (img.dataset.sizes) img.sizes = img.dataset.sizes;
+    img.src = img.dataset.src;
+
+    if (img.complete && img.naturalWidth > 0) onLoad();
 }
 
-export function addToPhotoWall(imgSrc, altText = 'Image') {
-    window.uploadedImages = window.uploadedImages || new Set();
-    if (window.uploadedImages.has(imgSrc)) return false;
-    window.uploadedImages.add(imgSrc);
+function loadVisiblePhotoItems() {
+    const root = document.getElementById('photoWallScroller');
+    if (!root || root.clientWidth === 0 || root.clientHeight === 0) return;
+    const bounds = root.getBoundingClientRect();
 
-    const preload = new Image();
-    preload.src = imgSrc;
-    preload.onload = () => {
-        const ratio = preload.naturalWidth / (preload.naturalHeight || 1);
-        const width = ratio * ROW_HEIGHT;
-        const item = createPhotoItem(width, imgSrc, altText);
-        appendImageToShorterRow(item);
+    root.querySelectorAll('.photo-item[data-load-state="idle"]').forEach(item => {
+        const rect = item.getBoundingClientRect();
+        const horizontallyVisible = rect.right > bounds.left - 100 && rect.left < bounds.right + 100;
+        const verticallyVisible = rect.bottom > 0 && rect.top < window.innerHeight;
+        if (horizontallyVisible && verticallyVisible) loadImageIntoItem(item);
+    });
+}
+
+function observePhotoItem(item) {
+    if (typeof IntersectionObserver === 'undefined') {
         loadImageIntoItem(item);
-    };
-    preload.onerror = () => {
-        console.error('Failed to preload uploaded image:', imgSrc);
-    };
+        return;
+    }
 
+    const root = document.getElementById('photoWallScroller');
+    if (!photoObserver || photoObserverRoot !== root) {
+        photoObserver?.disconnect();
+        photoObserverRoot = root;
+        photoObserver = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                if (!entry.isIntersecting) return;
+                loadImageIntoItem(entry.target);
+                photoObserver.unobserve(entry.target);
+            });
+        }, { root, rootMargin: '100px' });
+    }
+    photoObserver.observe(item);
+}
+
+export async function addToPhotoWall(file, altText = 'Image') {
+    if (!(file instanceof File) || !file.type.startsWith('image/')) return false;
+    if (uploadedFiles.has(file)) return false;
+
+    let objectUrl;
+    try {
+        objectUrl = URL.createObjectURL(file);
+    } catch (error) {
+        console.error('Failed to create object URL:', error);
+        return false;
+    }
+
+    uploadedFiles.add(file);
+    const item = createPhotoItem(DEFAULT_UPLOAD_WIDTH, objectUrl, altText, {
+        originalUrl: objectUrl,
+        objectUrl: true,
+        file
+    });
+
+    while (uploadedItems.length >= MAX_UPLOADED_IMAGES) {
+        const oldest = uploadedItems.shift();
+        if (photoObserver) photoObserver.unobserve(oldest);
+        const oldestImage = oldest.querySelector('.photo-img');
+        const oldestUrl = oldestImage?.getAttribute('data-src');
+        oldest.remove();
+        if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+    }
+
+    uploadedItems.push(item);
+    appendImageToShorterRow(item);
+    observePhotoItem(item);
+    loadVisiblePhotoItems();
     return true;
 }
 
-function countBits(x) {
-    let count = 0;
-    while (x) {
-        count += x & 1;
-        x >>= 1;
-    }
-    return count;
-}
-
 function distributeImages(images) {
-    const n = images.length;
-    if (n === 0) return { row1: [], row2: [] };
-
-    const total = images.reduce((sum, img) => sum + img.aspectRatio, 0);
-    let bestDiff = Infinity;
-    let bestMask = 0;
-    const targetCount = n / 2;
-
-    for (let mask = 0; mask < (1 << n); mask++) {
-        const c = countBits(mask);
-        if (Math.abs(c - targetCount) > 2) continue;
-
-        let sum1 = 0;
-        for (let i = 0; i < n; i++) {
-            if (mask & (1 << i)) sum1 += images[i].aspectRatio;
-        }
-        const diff = Math.abs(total - 2 * sum1);
-        if (diff < bestDiff) {
-            bestDiff = diff;
-            bestMask = mask;
-        }
-    }
-
     const row1 = [];
     const row2 = [];
-    for (let i = 0; i < n; i++) {
-        if (bestMask & (1 << i)) row1.push(images[i]);
-        else row2.push(images[i]);
-    }
+    let width1 = 0;
+    let width2 = 0;
 
-    // 错落有致：一行从大到小，另一行从小到大
-    row1.sort((a, b) => b.aspectRatio - a.aspectRatio);
-    row2.sort((a, b) => a.aspectRatio - b.aspectRatio);
+    // One greedy pass: O(n) time and O(n) space, with no subset enumeration.
+    for (const image of images) {
+        const ratio = Number.isFinite(image.aspectRatio) && image.aspectRatio > 0
+            ? image.aspectRatio
+            : 1;
+        if (width1 <= width2) {
+            row1.push(image);
+            width1 += ratio;
+        } else {
+            row2.push(image);
+            width2 += ratio;
+        }
+    }
 
     return { row1, row2 };
 }
@@ -229,54 +332,77 @@ function setupPhotoWallNavigation() {
         const scrollStep = scroller.clientWidth * 0.8;
 
         scrollLeftBtn.addEventListener('click', () => {
-            scroller.scrollBy({ left: -scrollStep, behavior: 'smooth' });
+            scroller.scrollBy({ left: -scrollStep, behavior: getScrollBehavior() });
         });
 
         scrollRightBtn.addEventListener('click', () => {
-            scroller.scrollBy({ left: scrollStep, behavior: 'smooth' });
+            scroller.scrollBy({ left: scrollStep, behavior: getScrollBehavior() });
         });
 
-        let isDown = false;
+        let activePointerId = null;
         let startX = 0;
         let scrollLeft = 0;
-        let hasDragged = false;
+        let suppressClick = false;
+        let resetClickTimer = null;
 
-        wall.addEventListener('mousedown', (e) => {
-            if (e.target.tagName === 'IMG') return;
-            isDown = true;
-            hasDragged = false;
+        // Preserve native vertical touch scrolling; horizontal movement is
+        // handled by pointer events for mouse, pen and touch alike.
+        wall.style.touchAction = 'pan-y';
+
+        const finishDrag = (event) => {
+            if (activePointerId === null || event.pointerId !== activePointerId) return;
+            activePointerId = null;
+            wall.style.cursor = '';
+            scroller.style.cursor = '';
+            if (wall.hasPointerCapture(event.pointerId)) {
+                wall.releasePointerCapture(event.pointerId);
+            }
+            // The synthetic click follows pointerup. Suppress that one click,
+            // then restore normal clicks even when no click is generated.
+            clearTimeout(resetClickTimer);
+            resetClickTimer = setTimeout(() => { suppressClick = false; }, 0);
+        };
+
+        wall.addEventListener('pointerdown', (e) => {
+            if (!e.isPrimary || e.button !== 0 || activePointerId !== null) return;
+            clearTimeout(resetClickTimer);
+            activePointerId = e.pointerId;
+            suppressClick = false;
             startX = e.clientX;
             scrollLeft = scroller.scrollLeft;
             wall.style.cursor = 'grabbing';
             scroller.style.cursor = 'grabbing';
         });
 
-        window.addEventListener('mouseup', () => {
-            isDown = false;
-            wall.style.cursor = '';
-            scroller.style.cursor = '';
-        });
-
-        wall.addEventListener('mousemove', (e) => {
-            if (!isDown) return;
-            e.preventDefault();
+        wall.addEventListener('pointermove', (e) => {
+            if (e.pointerId !== activePointerId) return;
             const dx = e.clientX - startX;
-            if (Math.abs(dx) > 3) hasDragged = true;
+            if (Math.abs(dx) > DRAG_THRESHOLD) {
+                if (!suppressClick) {
+                    try {
+                        wall.setPointerCapture(e.pointerId);
+                    } catch {
+                        // Pointer capture is optional (e.g. older embedded browsers).
+                    }
+                }
+                suppressClick = true;
+                e.preventDefault();
+            }
             scroller.scrollLeft = scrollLeft - dx * 1.2;
         });
 
-        wall.addEventListener('mouseleave', () => {
-            isDown = false;
-            wall.style.cursor = '';
-            scroller.style.cursor = '';
+        wall.addEventListener('pointerup', finishDrag);
+        wall.addEventListener('pointercancel', (e) => {
+            suppressClick = false;
+            finishDrag(e);
         });
 
-        // 阻止拖拽后触发图片上的 click
         wall.addEventListener('click', (e) => {
-            if (hasDragged && e.target.tagName === 'IMG') {
-                e.preventDefault();
-            }
-        });
+            if (!suppressClick) return;
+            suppressClick = false;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }, true);
     } catch (error) {
         console.error('Photo wall navigation setup failed:', error);
     }
@@ -285,75 +411,57 @@ function setupPhotoWallNavigation() {
 export function initPhotoWall() {
     setupPhotoWallNavigation();
 
-    // 延迟到浏览器空闲时加载照片墙，避免阻塞首屏关键路径
+    const scroller = document.getElementById('photoWallScroller');
+    if (scroller) {
+        let frame = null;
+        const scheduleVisibleLoad = () => {
+            if (frame !== null) return;
+            frame = window.requestAnimationFrame(() => {
+                frame = null;
+                loadVisiblePhotoItems();
+            });
+        };
+        scroller.addEventListener('scroll', scheduleVisibleLoad, { passive: true });
+        window.addEventListener('resize', scheduleVisibleLoad, { passive: true });
+    }
+
+    // 延迟到浏览器空闲时加载照片墙，避免阻塞首屏关键路径。
+    // The manifest is static: no per-image imports or eager network requests.
     const schedule = window.requestIdleCallback || ((cb) => setTimeout(cb, 1));
-    schedule(async () => {
+    schedule(() => {
         try {
-            // const imageModules = import.meta.glob('../assets/images/compressed/*.{png,jpg,jpeg}');
-            const imageModules = import.meta.glob('../assets/images/webp/*.{png,jpg,jpeg,webp}');
-            const entries = Object.entries(imageModules)
-                .sort(([a], [b]) => a.localeCompare(b));
-
-            // 分批加载图片模块，避免一次性大量并发请求阻塞网络
-            const batchSize = 4;
-            const images = [];
-            for (let i = 0; i < entries.length; i += batchSize) {
-                const batch = entries.slice(i, i + batchSize);
-                const batchResults = await Promise.all(batch.map(async ([path, loader]) => {
-                    const module = await loader();
-                    const filename = path.split('/').pop();
-                    const meta = imageSizes[filename] || imageSizes[filename.replace(/\.webp$/, '.png')] || { width: ROW_HEIGHT, height: ROW_HEIGHT, aspectRatio: 1 };
-                    return {
-                        url: module.default,
-                        filename,
-                        aspectRatio: meta.aspectRatio
-                    };
-                }));
-                images.push(...batchResults);
-
-                // 让出主线程，避免阻塞用户交互
-                if (i + batchSize < entries.length) {
-                    await new Promise(r => setTimeout(r, 0));
-                }
-            }
-
-            const { row1, row2 } = distributeImages(images);
-
             const row1El = document.getElementById('photoRow1');
             const row2El = document.getElementById('photoRow2');
             if (!row1El || !row2El) return;
 
-            // 使用 DocumentFragment 批量插入，减少重排
+            const { row1, row2 } = distributeImages(sampleImages);
             const frag1 = document.createDocumentFragment();
             const frag2 = document.createDocumentFragment();
 
-            for (const img of row1) {
-                const width = img.aspectRatio * ROW_HEIGHT;
-                const item = createPhotoItem(width, img.url, 'Initial image');
-                frag1.appendChild(item);
+            for (const image of row1) {
+                frag1.appendChild(createPhotoItem(
+                    getPhotoItemWidth(image.aspectRatio),
+                    image.url,
+                    image.filename || 'Initial image',
+                    { srcSet: image.srcSet, sizes: image.sizes, originalUrl: image.url }
+                ));
             }
-            for (const img of row2) {
-                const width = img.aspectRatio * ROW_HEIGHT;
-                const item = createPhotoItem(width, img.url, 'Initial image');
-                frag2.appendChild(item);
+            for (const image of row2) {
+                frag2.appendChild(createPhotoItem(
+                    getPhotoItemWidth(image.aspectRatio),
+                    image.url,
+                    image.filename || 'Initial image',
+                    { srcSet: image.srcSet, sizes: image.sizes, originalUrl: image.url }
+                ));
             }
 
             row1El.appendChild(frag1);
             row2El.appendChild(frag2);
-
-            // 使用 Intersection Observer 懒加载真实图片
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        loadImageIntoItem(entry.target);
-                        observer.unobserve(entry.target);
-                    }
-                });
-            }, { root: document.getElementById('photoWallScroller'), rootMargin: '100px' });
-
-            document.querySelectorAll('.photo-item').forEach(item => observer.observe(item));
+            row1El.querySelectorAll('.photo-item').forEach(observePhotoItem);
+            row2El.querySelectorAll('.photo-item').forEach(observePhotoItem);
+            loadVisiblePhotoItems();
         } catch (error) {
             console.error('初始化照片墙失败:', error);
         }
-    });
+    }, { timeout: 1000 });
 }

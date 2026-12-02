@@ -9,6 +9,10 @@ export const languages = {
         dimensions: '图片尺寸',
         model: '模型',
         findModel: '查找模型',
+        resources: '模型与 LoRA',
+        lora: 'LoRA',
+        disabled: '未启用',
+        weight: '权重',
         samplingSettings: '采样设置',
         sampler: '采样器',
         scheduler: '调度器',
@@ -23,7 +27,14 @@ export const languages = {
         copied: '已复制',
         firefox_cross_tab_drag_not_supported: 'Firefox不支持跨标签页拖拽文件，请使用文件选择或拖拽本地文件',
         upload_failed: '上传失败',
-        reportIssues: '报告问题'
+        reportIssues: '报告问题',
+        toggleTheme: '切换主题',
+        scrollLeft: '向左滚动',
+        scrollRight: '向右滚动',
+        scrollToTop: '回到顶部',
+        languageLabel: '界面语言',
+        fileInputLabel: '选择图片文件',
+        uploadAreaLabel: '上传图片：点击、按 Enter 或空格键，或拖放图片'
     },
     en: {
         title: 'AI Image Spell Parser',
@@ -35,6 +46,10 @@ export const languages = {
         dimensions: 'Dimensions',
         model: 'Model',
         findModel: 'Find Model',
+        resources: 'Models & LoRA',
+        lora: 'LoRA',
+        disabled: 'Disabled',
+        weight: 'Weight',
         samplingSettings: 'Sampling Settings',
         sampler: 'Sampler',
         scheduler: 'Scheduler',
@@ -49,7 +64,14 @@ export const languages = {
         copied: 'Copied',
         firefox_cross_tab_drag_not_supported: 'Firefox does not support cross-tab file dragging, please use file selection or drag local files',
         upload_failed: 'Upload failed',
-        reportIssues: 'Report Issues'
+        reportIssues: 'Report Issues',
+        toggleTheme: 'Toggle theme',
+        scrollLeft: 'Scroll left',
+        scrollRight: 'Scroll right',
+        scrollToTop: 'Back to top',
+        languageLabel: 'Interface language',
+        fileInputLabel: 'Choose an image file',
+        uploadAreaLabel: 'Upload image: click, press Enter or Space, or drag and drop'
     },
     ja: {
         title: 'AI画像メタデータ解析',
@@ -61,6 +83,10 @@ export const languages = {
         dimensions: '画像サイズ',
         model: 'モデル',
         findModel: 'モデルを検索',
+        resources: 'モデルと LoRA',
+        lora: 'LoRA',
+        disabled: '無効',
+        weight: '重み',
         samplingSettings: 'サンプリング設定',
         sampler: 'サンプラー',
         scheduler: 'スケジューラー',
@@ -75,7 +101,14 @@ export const languages = {
         copied: 'コピーしました',
         firefox_cross_tab_drag_not_supported: 'Firefoxではタブ間のファイルドラッグがサポートされていません。ファイル選択またはローカルファイルのドラッグを使用してください',
         upload_failed: 'アップロード失敗',
-        reportIssues: '問題を報告'
+        reportIssues: '問題を報告',
+        toggleTheme: 'テーマを切り替え',
+        scrollLeft: '左へスクロール',
+        scrollRight: '右へスクロール',
+        scrollToTop: 'トップへ戻る',
+        languageLabel: '表示言語',
+        fileInputLabel: '画像ファイルを選択',
+        uploadAreaLabel: '画像をアップロード：クリック、Enterまたはスペースキー、またはドラッグ＆ドロップ'
     },
     ko: {
         title: 'AI 이미지 메타데이터 파서',
@@ -87,6 +120,10 @@ export const languages = {
         dimensions: '이미지 크기',
         model: '모델',
         findModel: '모델 찾기',
+        resources: '모델 및 LoRA',
+        lora: 'LoRA',
+        disabled: '비활성화',
+        weight: '가중치',
         samplingSettings: '샘플링 설정',
         sampler: '샘플러',
         scheduler: '스케줄러',
@@ -101,38 +138,75 @@ export const languages = {
         copied: '복사됨',
         firefox_cross_tab_drag_not_supported: 'Firefox는 탭 간 파일 드래그를 지원하지 않습니다. 파일 선택 또는 로컬 파일 드래그를 사용하세요',
         upload_failed: '업로드 실패',
-        reportIssues: '문제 보고'
+        reportIssues: '문제 보고',
+        toggleTheme: '테마 전환',
+        scrollLeft: '왼쪽으로 스크롤',
+        scrollRight: '오른쪽으로 스크롤',
+        scrollToTop: '맨 위로',
+        languageLabel: '인터페이스 언어',
+        fileInputLabel: '이미지 파일 선택',
+        uploadAreaLabel: '이미지 업로드: 클릭, Enter 또는 Space 키, 드래그 앤 드롭'
     }
 };
 
 export const defaultLang = 'zh';
 
-export function getCurrentLang() {
-    // 1. 检查URL参数
-    const urlParams = new URLSearchParams(window.location.search);
-    const urlLang = urlParams.get('lang');
-    if (urlLang && languages[urlLang]) {
-        return urlLang;
+// Resolve once, then keep the user's latest choice in module state. Reading the
+// URL on every call would make ?lang= override an explicit selector change.
+let currentLang = null;
+
+function isSupportedLang(lang) {
+    return typeof lang === 'string' && Object.prototype.hasOwnProperty.call(languages, lang);
+}
+
+function resolveInitialLang() {
+    // 1. URL parameter (only decides the first initialization)
+    try {
+        const urlLang = new URLSearchParams(window.location.search).get('lang');
+        if (isSupportedLang(urlLang)) return urlLang;
+    } catch {
+        // Ignore malformed or unavailable location objects.
     }
 
-    // 2. 检查本地存储
-    const storedLang = localStorage.getItem('language');
-    if (storedLang && languages[storedLang]) {
-        return storedLang;
+    // 2. Remembered user choice
+    try {
+        const storedLang = localStorage.getItem('language');
+        if (isSupportedLang(storedLang)) return storedLang;
+    } catch {
+        // Ignore storage access errors (e.g. blocked storage).
     }
 
-    // 3. 检查浏览器语言
-    const browserLang = navigator.language.split('-')[0];
-    if (browserLang && languages[browserLang]) {
-        return browserLang;
-    }
+    // 3. Browser language
+    const browserLang = (navigator.language || '').split('-')[0];
+    if (isSupportedLang(browserLang)) return browserLang;
 
-    // 4. 默认语言
+    // 4. Default language
     return defaultLang;
 }
 
+export function getCurrentLang() {
+    if (!isSupportedLang(currentLang)) {
+        currentLang = resolveInitialLang();
+    }
+    return currentLang;
+}
+
 export function setLanguage(lang) {
-    localStorage.setItem('language', lang);
+    currentLang = isSupportedLang(lang) ? lang : defaultLang;
+
+    try {
+        localStorage.setItem('language', currentLang);
+    } catch {
+        // Storage may be unavailable; the in-memory choice still applies.
+    }
+
+    if (typeof document !== 'undefined') {
+        document.documentElement.lang = currentLang;
+        const langSelect = document.getElementById('langSelect');
+        if (langSelect) langSelect.value = currentLang;
+    }
+
+    return currentLang;
 }
 
 export function t(key) {
