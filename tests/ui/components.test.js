@@ -114,9 +114,11 @@ describe('initPhotoWall', () => {
         window.addEventListener('photowall:image-click', listener);
 
         document.querySelector('.photo-img').click();
+        document.querySelector('.photo-item').click();
 
-        expect(listener).toHaveBeenCalledOnce();
+        expect(listener).toHaveBeenCalledTimes(2);
         expect(listener.mock.calls[0][0].detail.url).toBe('samples/a0.webp');
+        expect(listener.mock.calls[1][0].detail.url).toBe('samples/a0.webp');
     });
 
     it('marks an image as failed when loading emits an error', async () => {
@@ -281,6 +283,15 @@ describe('initJsonToggle', () => {
         Element.prototype.scrollIntoView = vi.fn();
     });
 
+    it('uses the same collapsed initial state in development and production', () => {
+        document.getElementById('jsonToggle').classList.add('collapsed');
+        document.getElementById('jsonViewer').classList.add('collapsed');
+        components.initJsonToggle();
+
+        expect(document.getElementById('jsonToggle').getAttribute('aria-expanded')).toBe('false');
+        expect(document.getElementById('jsonViewer').getAttribute('aria-hidden')).toBe('true');
+    });
+
     it('keeps aria-expanded and aria-hidden in sync with the collapsed state', () => {
         components.initJsonToggle();
 
@@ -304,5 +315,42 @@ describe('initJsonToggle', () => {
         expect(viewer.classList.contains('collapsed')).toBe(false);
         expect(toggle.getAttribute('aria-expanded')).toBe('true');
         expect(viewer.getAttribute('aria-hidden')).toBe('false');
+    });
+});
+
+describe('theme and page navigation', () => {
+    beforeEach(() => {
+        document.documentElement.classList.remove('dark');
+        document.body.innerHTML = `
+            <meta name="theme-color" content="#f7f8fc">
+            <button id="themeToggle" data-i18n-aria-label="toggleTheme"></button>
+            <button id="scrollToTop" class="hidden"></button>`;
+        window.scrollTo = vi.fn();
+        window.requestAnimationFrame = vi.fn(callback => { callback(); return 1; });
+    });
+
+    it('persists the theme and exposes the current state accessibly', () => {
+        components.initTheme();
+        const toggle = document.getElementById('themeToggle');
+        expect(toggle.getAttribute('aria-pressed')).toBe('false');
+
+        toggle.click();
+
+        expect(document.documentElement.classList.contains('dark')).toBe(true);
+        expect(localStorage.getItem('theme')).toBe('dark');
+        expect(toggle.getAttribute('aria-pressed')).toBe('true');
+        expect(toggle.getAttribute('aria-label')).toMatch(/浅色|light|ライト|라이트/);
+    });
+
+    it('shows the back-to-top control by scroll position and scrolls to the real top', () => {
+        components.initScrollToTop();
+        const button = document.getElementById('scrollToTop');
+        Object.defineProperty(window, 'scrollY', { configurable: true, value: 700 });
+        window.dispatchEvent(new Event('scroll'));
+
+        expect(button.classList.contains('hidden')).toBe(false);
+        expect(button.classList.contains('visible')).toBe(true);
+        button.click();
+        expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     });
 });

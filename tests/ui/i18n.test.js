@@ -119,7 +119,7 @@ describe('language synchronization', () => {
 
         components.updateI18n();
 
-        expect(document.getElementById('themeToggle').getAttribute('aria-label')).toBe('Toggle theme');
+        expect(document.getElementById('themeToggle').getAttribute('aria-label')).toBe('Switch to dark theme');
         expect(document.querySelector('h1').textContent).toBe('AI Image Spell Parser');
     });
 });

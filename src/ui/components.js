@@ -1,8 +1,9 @@
 import { t, getCurrentLang, setLanguage } from '../i18n.js';
 import sampleImages from '../assets/data/sample-images.json';
+import { getScrollBehavior, showToast } from './feedback.js';
 
 const GAP = 0;
-const ROW_HEIGHT = 200;
+const ROW_HEIGHT = 167.5;
 const DEFAULT_UPLOAD_WIDTH = 200;
 const MAX_UPLOADED_IMAGES = 30;
 const MAX_PHOTO_ITEM_WIDTH = 600;
@@ -14,15 +15,6 @@ const uploadedFiles = new WeakSet();
 let photoObserver = null;
 let photoObserverRoot = null;
 
-function prefersReducedMotion() {
-    return typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-function getScrollBehavior() {
-    return prefersReducedMotion() ? 'auto' : 'smooth';
-}
-
 export function updateI18n() {
     document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
@@ -33,16 +25,38 @@ export function updateI18n() {
         const key = el.getAttribute('data-i18n-aria-label');
         el.setAttribute('aria-label', t(key));
     });
+
+    document.querySelectorAll('[data-i18n-alt]').forEach(el => {
+        el.setAttribute('alt', t(el.getAttribute('data-i18n-alt')));
+    });
+
+    syncThemeControl();
+}
+
+function syncThemeControl() {
+    const themeToggle = document.getElementById('themeToggle');
+    if (!themeToggle) return;
+    const isDark = document.documentElement.classList.contains('dark');
+    themeToggle.setAttribute('aria-pressed', String(isDark));
+    themeToggle.title = t(isDark ? 'switchToLight' : 'switchToDark');
+    themeToggle.setAttribute('aria-label', t(isDark ? 'switchToLight' : 'switchToDark'));
+    themeToggle.dataset.i18nAriaLabel = isDark ? 'switchToLight' : 'switchToDark';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#14151d' : '#f7f8fc');
 }
 
 export function initTheme() {
     const themeToggle = document.getElementById('themeToggle');
     if (!themeToggle) return;
+    syncThemeControl();
 
     themeToggle.addEventListener('click', () => {
-        const html = document.documentElement;
-        const isDark = html.classList.toggle('dark');
-        localStorage.setItem('theme', isDark ? 'dark' : 'light');
+        const isDark = document.documentElement.classList.toggle('dark');
+        try {
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+        } catch {
+            // The selected theme still applies for this page view.
+        }
+        syncThemeControl();
     });
 }
 
@@ -64,21 +78,15 @@ export function initJsonToggle() {
     const jsonToggle = document.getElementById('jsonToggle');
     const jsonViewer = document.getElementById('jsonViewer');
     const resultDiv = document.getElementById('result');
-    const scrollToTopBtn = document.getElementById('scrollToTop');
 
     if (!jsonToggle || !jsonViewer) return;
-
-    const isDevMode = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    if (!isDevMode) {
-        jsonToggle.classList.add('collapsed');
-        jsonViewer.classList.add('collapsed');
-    }
 
     const syncExpandedState = () => {
         const expanded = !jsonToggle.classList.contains('collapsed');
         jsonToggle.setAttribute('aria-controls', jsonViewer.id || 'jsonViewer');
         jsonToggle.setAttribute('aria-expanded', String(expanded));
         jsonViewer.setAttribute('aria-hidden', String(!expanded));
+        jsonViewer.inert = !expanded;
     };
 
     syncExpandedState();
@@ -92,23 +100,32 @@ export function initJsonToggle() {
         const behavior = getScrollBehavior();
         if (wasExpanded) {
             resultDiv?.scrollIntoView({ behavior, block: 'start' });
-            scrollToTopBtn?.classList.remove('visible');
-            scrollToTopBtn?.classList.add('hidden');
         } else {
-            jsonToggle.scrollIntoView({ behavior, block: 'start' });
-            scrollToTopBtn?.classList.add('visible');
-            scrollToTopBtn?.classList.remove('hidden');
+            jsonToggle.scrollIntoView({ behavior, block: 'nearest' });
         }
     });
 }
 
 export function initScrollToTop() {
     const scrollToTopBtn = document.getElementById('scrollToTop');
-    const resultDiv = document.getElementById('result');
-    if (!scrollToTopBtn || !resultDiv) return;
+    if (!scrollToTopBtn) return;
 
+    let frame = null;
+    const syncVisibility = () => {
+        frame = null;
+        const visible = window.scrollY > 480;
+        scrollToTopBtn.classList.toggle('hidden', !visible);
+        scrollToTopBtn.classList.toggle('visible', visible);
+    };
+    const scheduleSync = () => {
+        if (frame !== null) return;
+        frame = window.requestAnimationFrame(syncVisibility);
+    };
+
+    window.addEventListener('scroll', scheduleSync, { passive: true });
+    syncVisibility();
     scrollToTopBtn.addEventListener('click', () => {
-        resultDiv.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
+        window.scrollTo({ top: 0, behavior: getScrollBehavior() });
     });
 }
 
@@ -136,7 +153,7 @@ function appendImageToShorterRow(itemElement) {
 
 function createPhotoItem(width, imgUrl, altText = 'Image', { srcSet = '', sizes = '', originalUrl = imgUrl, objectUrl = false, file = null } = {}) {
     const item = document.createElement('div');
-    item.className = 'photo-item shadow-sm cursor-move';
+    item.className = 'photo-item';
     item.style.width = `${width}px`;
     item.style.height = `${ROW_HEIGHT}px`;
     item.dataset.width = width;
@@ -170,6 +187,9 @@ function createPhotoItem(width, imgUrl, altText = 'Image', { srcSet = '', sizes 
     };
 
     img.addEventListener('click', activate);
+    item.addEventListener('click', event => {
+        if (event.target === item || event.target === skeleton) activate();
+    });
 
     item.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
@@ -213,6 +233,7 @@ function loadImageIntoItem(item) {
         img.classList.add('error');
         skeleton?.classList.add('hidden');
         console.error('Failed to load image:', img.dataset.src);
+        showToast(t('imageLoadFailed'), 'error');
     };
 
     img.addEventListener('load', onLoad, { once: true });
@@ -413,6 +434,19 @@ export function initPhotoWall() {
 
     const scroller = document.getElementById('photoWallScroller');
     if (scroller) {
+        const syncRowHeight = () => {
+            const compact = typeof window.matchMedia === 'function' &&
+                window.matchMedia('(max-width: 767px)').matches;
+            const rowHeight = compact ? 133.5 : 167.5;
+            scroller.querySelectorAll('.photo-item').forEach(item => {
+                const ratio = Number(item.dataset.width) / ROW_HEIGHT;
+                item.style.height = `${rowHeight}px`;
+                item.style.width = `${Math.min(MAX_PHOTO_ITEM_WIDTH, Math.max(MIN_PHOTO_ITEM_WIDTH, ratio * rowHeight))}px`;
+            });
+        };
+        syncRowHeight();
+        window.addEventListener('resize', syncRowHeight, { passive: true });
+
         let frame = null;
         const scheduleVisibleLoad = () => {
             if (frame !== null) return;

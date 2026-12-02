@@ -16,6 +16,7 @@
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f7f8fc">
     <title>魔法咒语解析 - NovelAI | ComfyUI | Stable Diffusion | 画师串 | 画风串 | prompt | artist tags | Exif</title>
     <script type="application/ld+json">
     {
@@ -57,225 +58,229 @@
       ]
     }
     </script>
-    <meta name="description" content="解析AI生成的图片元信息，获取生成信息：包括prompt以及其中的画师串或者画风串。Extract generation details from AI-generated image metadata, including prompts, artist tags, and style tags."> 
+    <meta name="description" content="解析AI生成的图片元信息，获取生成信息：包括prompt以及其中的画师串或者画风串。Extract generation details from AI-generated image metadata, including prompts, artist tags, and style tags.">
     <link href="/src/styles/main.css" rel="stylesheet">
     <script>
-        // 在页面加载时立即检查主题，避免闪烁
-        if (localStorage.getItem('theme') === 'dark' ||
-            (!localStorage.getItem('theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-            document.documentElement.classList.add('dark');
-        } else {
-            document.documentElement.classList.remove('dark');
+        // Apply the saved theme before painting to avoid a light-mode flash.
+        try {
+            if (localStorage.getItem('theme') === 'dark' ||
+                (!localStorage.getItem('theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+            }
+        } catch {
+            // The system color scheme remains available when storage is blocked.
         }
     </script>
     <script type="module" src="/src/main.js"></script>
 </head>
 
-<body class="bg-gray-50 dark:bg-gray-900 min-h-screen relative scrollbar-thin scrollbar-thumb-blue-500 scrollbar-track-gray-100 dark:scrollbar-thumb-blue-400 dark:scrollbar-track-gray-800">
-    <!-- 修改全局拖拽提示 -->
-    <div id="globalDropZone"
-        class="fixed inset-0 bg-opacity-10 backdrop-filter backdrop-blur-sm z-50 hidden items-center justify-center">
-        <div class="bg-white dark:bg-gray-900 p-8 rounded-2xl shadow-2xl text-center">
-            <i class="ri-upload-cloud-2-line text-6xl text-blue-500 dark:text-blue-400 mb-4"></i>
-            <p class="text-xl font-semibold text-gray-800 dark:text-gray-100">松开鼠标上传图片</p>
+<body>
+    <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="icon-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.8 5.2L5 10l5.2 1.8L12 17l1.8-5.2L19 10l-5.2-1.8L12 3Z"/><path d="m19 16-.8 2.2L16 19l2.2.8L19 22l.8-2.2L22 19l-2.2-.8L19 16ZM5 2l.7 2.3L8 5l-2.3.7L5 8l-.7-2.3L2 5l2.3-.7L5 2Z"/></symbol>
+        <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></symbol>
+        <symbol id="icon-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+        <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+        <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42M6.35 17.65l-1.42 1.42"/></symbol>
+        <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20.9 13.1A9 9 0 0 1 10.9 3a9 9 0 1 0 10 10.1Z"/></symbol>
+        <symbol id="icon-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z"/></symbol>
+        <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+        <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+        <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+        <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+        <symbol id="icon-arrow-up" viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></symbol>
+        <symbol id="icon-github" viewBox="0 0 24 24"><path d="M15 22v-3.9c.04-1-.35-1.96-1.1-2.6 3.6-.4 7.1-1.8 7.1-7.5a5.9 5.9 0 0 0-1.6-4.1A5.5 5.5 0 0 0 19.3 0S18 0 15 1.6a14 14 0 0 0-7 0C5 0 3.7 0 3.7 0a5.5 5.5 0 0 0-.1 3.9A5.9 5.9 0 0 0 2 8c0 5.7 3.5 7.1 7.1 7.5-.7.6-1.1 1.5-1.1 2.5V22m0-3c-3 .9-3-1.5-4.2-2"/></symbol>
+        <symbol id="icon-external" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+        <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.01"/></symbol>
+    </svg>
+
+    <div id="globalDropZone" class="hidden" aria-hidden="true">
+        <div class="global-drop-card">
+            <span class="drop-icon"><svg class="icon"><use href="#icon-upload"/></svg></span>
+            <p data-i18n="globalDropText">松开鼠标上传图片</p>
+            <span data-i18n="dropzoneSubtext">浏览器本地实现，不会上传到云端</span>
         </div>
     </div>
 
-    <div class="container mx-auto px-4 py-12 max-w-7xl relative">
-        <!-- 在 container div 的开头添加语言切换器和主题切换按钮 -->
-        <div class="absolute top-4 right-4 flex items-center gap-4">
-            <button id="themeToggle" type="button" aria-label="切换主题" data-i18n-aria-label="toggleTheme"
-                class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md px-3 py-1 text-sm flex items-center gap-2 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
-                <i class="ri-sun-line dark:hidden" aria-hidden="true"></i>
-                <i class="ri-moon-line hidden dark:block" aria-hidden="true"></i>
-            </button>
-            <label for="langSelect" class="sr-only" data-i18n="languageLabel">界面语言</label>
-            <select id="langSelect" aria-label="界面语言" data-i18n-aria-label="languageLabel"
-                class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md px-3 py-1 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
-                <option value="zh">中文</option>
-                <option value="en">English</option>
-                <option value="ja">日本語</option>
-                <option value="ko">한국어</option>
-            </select>
-        </div>
-
-        <!-- 修改标题部分 -->
-        <div class="text-center mb-12">
-            <h1 data-i18n="title" class="text-4xl font-bold text-gray-900 dark:text-gray-50 mb-2">魔法咒语解析</h1>
-            <p data-i18n="subtitle" class="text-gray-600 dark:text-gray-300">轻松提取AI生成图片的元数据信息(提示词、画师串、画风串)</p>
-        </div>
-
-        <!-- 修改上传区域 -->
-        <div id="dropZone" role="button" tabindex="0" aria-label="上传图片：点击、按 Enter 或空格键，或拖放图片" data-i18n-aria-label="uploadAreaLabel"
-            class="border-4 border-dashed border-blue-200 dark:border-blue-500 rounded-xl p-12 text-center cursor-pointer mb-8 bg-white dark:bg-gray-800 bg-opacity-90 backdrop-filter backdrop-blur-sm transition-all duration-300 hover:border-blue-400 dark:hover:border-blue-400">
-            <i class="ri-upload-cloud-2-line text-5xl text-blue-400 dark:text-blue-300 mb-4" aria-hidden="true"></i>
-            <p data-i18n="dropzoneText" class="text-gray-600 dark:text-gray-200 text-lg mb-2">点击上传或将图片拖到页面任意位置</p>
-            <p data-i18n="dropzoneSubtext" class="text-gray-400 dark:text-gray-400 text-sm">浏览器本地实现，不会上传到云端</p>
-            <label for="fileInput" class="sr-only" data-i18n="fileInputLabel">选择图片文件</label>
-            <input type="file" id="fileInput" class="hidden" accept="image/*">
-        </div>
-    
-        <!-- 照片墙区域 -->
-        <div id="photoWall" class="relative flex flex-col p-4 mb-8 bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden group select-none cursor-grab active:cursor-grabbing">
-            <div id="photoWallScroller" class="flex flex-col h-[400px] overflow-x-auto scrollbar-hide">
-                <div id="photoRow1" class="flex flex-nowrap items-start h-[200px] gap-0 w-full"></div>
-                <div id="photoRow2" class="flex flex-nowrap items-start h-[200px] gap-0 w-full"></div>
+    <div class="app-shell">
+        <header class="app-header">
+            <a class="brand" href="./" aria-label="Spell">
+                <span class="brand-mark"><svg class="icon"><use href="#icon-sparkles"/></svg></span>
+                <span>spell<span class="brand-dot">.</span></span>
+            </a>
+            <div class="header-actions">
+                <span class="local-badge"><svg class="icon"><use href="#icon-lock"/></svg><span data-i18n="localProcessing">本地解析</span></span>
+                <span class="header-divider" aria-hidden="true"></span>
+                <label class="language-control">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-globe"/></svg>
+                    <span class="sr-only" data-i18n="languageLabel">界面语言</span>
+                    <select id="langSelect" aria-label="界面语言" data-i18n-aria-label="languageLabel">
+                        <option value="zh">中文</option>
+                        <option value="en">English</option>
+                        <option value="ja">日本語</option>
+                        <option value="ko">한국어</option>
+                    </select>
+                </label>
+                <button id="themeToggle" type="button" class="icon-button" aria-label="切换主题" data-i18n-aria-label="toggleTheme" aria-pressed="false">
+                    <svg class="icon theme-light-icon" aria-hidden="true"><use href="#icon-sun"/></svg>
+                    <svg class="icon theme-dark-icon" aria-hidden="true"><use href="#icon-moon"/></svg>
+                </button>
             </div>
-            <button id="scrollLeftBtn" type="button" aria-label="向左滚动" data-i18n-aria-label="scrollLeft" class="absolute left-4 top-1/2 -translate-y-1/2 bg-white/80 dark:bg-gray-700/80 hover:bg-white dark:hover:bg-gray-600 rounded-full w-10 h-10 flex items-center justify-center shadow-md border border-gray-200 dark:border-gray-600 transition-all opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-                </svg>
-            </button>
-            <button id="scrollRightBtn" type="button" aria-label="向右滚动" data-i18n-aria-label="scrollRight" class="absolute right-4 top-1/2 -translate-y-1/2 bg-white/80 dark:bg-gray-700/80 hover:bg-white dark:hover:bg-gray-600 rounded-full w-10 h-10 flex items-center justify-center shadow-md border border-gray-200 dark:border-gray-600 transition-all opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                </svg>
-            </button>
-        </div>
-    
-        <!-- 修改结果展示区域 -->
-        <div id="result" class="hidden min-h-[80vh]" aria-live="polite">
-            <div class="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-6 lg:p-8 shadow-lg border border-gray-200 dark:border-gray-700">
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-8 lg:h-[800px]">
-                    <!-- 左侧图片预览 -->
-                    <div class="image-preview w-full h-[320px] sm:h-[420px] lg:h-full max-h-full flex flex-col min-h-0 min-w-0 rounded-lg bg-gray-100 dark:bg-gray-900">
-                        <div class="relative rounded-lg overflow-hidden flex-1 flex items-center justify-center min-h-0">
-                            <img id="previewImage" class="block max-w-full max-h-full w-auto h-auto object-contain" src="" alt="图片预览">
-                        </div>
-                    </div>
+        </header>
 
-                    <!-- 右侧信息显示 -->
-                    <div class="metadata-info flex flex-col h-full min-h-0 min-w-0">
-                        <div id="metadata" class="space-y-4 flex-1 flex flex-col min-h-0 pr-1">
-                            <!-- 生成器与分辨率 -->
-                            <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 mb-2">
-                                <div id="generator-section" class="hidden min-w-0">
-                                    <div class="font-medium text-gray-700 dark:text-gray-200" data-i18n="generator"></div>
-                                    <div id="generator-content" class="text-gray-600 dark:text-gray-300"></div>
-                                </div>
-
-                                <div id="dimensions-section" class="hidden min-w-0 text-right">
-                                    <div class="font-medium text-gray-700 dark:text-gray-200" data-i18n="dimensions"></div>
-                                    <div id="dimensions-content" class="text-gray-600 dark:text-gray-300"></div>
-                                </div>
-                            </div>
-
-                            <!-- 模型与 LoRA -->
-                            <div id="model-section" class="mb-4 hidden">
-                                <div class="flex justify-between items-center gap-3 mb-2">
-                                    <div class="font-medium text-gray-700 dark:text-gray-200" data-i18n="resources"></div>
-                                    <a id="model-link" href="#" target="_blank"
-                                        class="shrink-0 whitespace-nowrap text-blue-600 dark:text-blue-400 hover:underline"
-                                        data-i18n="findModel"></a>
-                                </div>
-                                <div id="model-row" class="flex items-start gap-2 hidden">
-                                    <span class="shrink-0 rounded bg-gray-200 px-1.5 py-0.5 text-xs font-medium dark:bg-gray-700">CHECKPOINT</span>
-                                    <div id="model-content" class="text-gray-600 dark:text-gray-300 min-w-0 flex-1 break-all"></div>
-                                </div>
-                                <div id="resources-section" class="mt-2 hidden">
-                                    <ul id="resources-content" class="space-y-1 text-sm text-gray-600 dark:text-gray-300 max-h-40 lg:max-h-28 overflow-y-auto scrollbar-thin"></ul>
-                                </div>
-                            </div>
-
-                            <!-- 生成设置 -->
-                            <div id="generation-section" class="mb-6 hidden space-y-4">
-
-                                <div class="text-gray-600 grid grid-cols-2 gap-x-4 gap-y-2 dark:text-gray-300">
-                                    <div id="sampler-content" class="hidden">
-                                        <span data-i18n="sampler"></span>:
-                                        <span id="sampler-value" class="text-gray-600 dark:text-gray-300"></span>
-                                    </div>
-                                    <div id="scheduler-content" class="hidden">
-                                        <span data-i18n="scheduler"></span>:
-                                        <span id="scheduler-value" class="text-gray-600 dark:text-gray-300"></span>
-                                    </div>
-                                </div>
-
-                                <div class="text-gray-600 grid grid-cols-4 gap-x-4 gap-y-2 dark:text-gray-300">
-                                    <div id="cfg-content" class="hidden col-span-1">
-                                        <span data-i18n="CFG">CFG</span>:
-                                        <span id="cfg-value" class="text-gray-600 dark:text-gray-300"></span>
-                                    </div>
-                                    <div id="steps-content" class="hidden col-span-1">
-                                        <span data-i18n="steps"></span>:
-                                        <span id="steps-value" class="text-gray-600 dark:text-gray-300"></span>
-                                    </div>
-                                    <div id="seed-content" class="hidden col-span-2">
-                                        <span data-i18n="seed"></span>:
-                                        <span id="seed-value" class="text-gray-600 dark:text-gray-300"></span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 提示词 -->
-                            <div id="prompt-section" class="mb-4 hidden">
-                                <div class="flex justify-between items-center mb-2">
-                                    <span class="font-medium text-gray-700 dark:text-gray-200"
-                                        data-i18n="positivePrompt"></span>
-                                    <button id="copy-prompt" type="button" aria-live="polite" aria-atomic="true"
-                                        class="copy-btn flex items-center px-3 py-1 text-sm bg-gray-200 dark:bg-gray-900 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg transition-colors duration-200">
-                                        <i class="ri-file-copy-line mr-1" aria-hidden="true"></i>
-                                        <span data-i18n="copy" class="copy-default"></span>
-                                        <span data-i18n="copied" class="copy-success hidden"></span>
-                                    </button>
-                                </div>
-                                <p id="prompt-content"
-                                    class="text-gray-600 dark:text-gray-400 bg-gray-200 dark:bg-gray-900 p-3 rounded-lg scrollbar-thin scrollbar-thumb-blue-500 scrollbar-track-gray-100 dark:scrollbar-thumb-blue-400 dark:scrollbar-track-gray-800"
-                                    style="max-height: 220px; overflow-y: auto;">
-                                </p>
-                            </div>
-                            <div id="negative-prompt-section" class="mb-4 hidden">
-                                <div class="flex justify-between items-center mb-2">
-                                    <span class="font-medium text-gray-700 dark:text-gray-200"
-                                        data-i18n="negativePrompt"></span>
-                                    <button id="copy-negative-prompt" type="button" aria-live="polite" aria-atomic="true"
-                                        class="copy-btn flex items-center px-3 py-1 text-sm bg-gray-200 dark:bg-gray-900 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg transition-colors duration-200">
-                                        <i class="ri-file-copy-line mr-1" aria-hidden="true"></i>
-                                        <span data-i18n="copy" class="copy-default"></span>
-                                        <span data-i18n="copied" class="copy-success hidden"></span>
-                                    </button>
-                                </div>
-                                <p id="negative-prompt-content"
-                                    class="text-gray-600 dark:text-gray-400 bg-gray-200 dark:bg-gray-900 p-3 rounded-lg scrollbar-thin scrollbar-thumb-blue-500 scrollbar-track-gray-100 dark:scrollbar-thumb-blue-400 dark:scrollbar-track-gray-800"
-                                    style="max-height: 160px; overflow-y: auto;">
-                                </p>
-                            </div>
-                        </div>
-                    </div>
+        <main>
+            <section class="hero" aria-labelledby="pageTitle">
+                <div class="eyebrow"><span></span><span data-i18n="heroEyebrow">AI 图片元数据工具</span></div>
+                <h1 id="pageTitle" data-i18n="title">魔法咒语解析</h1>
+                <p data-i18n="subtitle">轻松提取AI生成图片的元数据信息(提示词、画师串、画风串)</p>
+                <div class="format-list" aria-label="NovelAI, ComfyUI, Stable Diffusion, EXIF">
+                    <span>NovelAI</span><i></i><span>ComfyUI</span><i></i><span>Stable Diffusion</span><i></i><span>EXIF</span>
                 </div>
+            </section>
 
-                <!-- JSON预览区域 -->
-                <div class="mt-8">
-                    <button id="jsonToggle" type="button" aria-expanded="true" aria-controls="jsonViewer" class="bg-gray-200 dark:bg-gray-900 flex rounded-lg items-center justify-between w-full text-left mb-4 group">
-                        <div class="container mx-auto flex items-center justify-between px-4">
-                            <div class="flex items-center gap-2">
-                                <h3 data-i18n="fullMetadata" class="text-xl font-semibold text-gray-800 dark:text-gray-50">完整元数据</h3>
-                            </div>
-                            <i class="ri-arrow-down-s-line text-2xl text-gray-500 dark:text-gray-400 group-hover:text-blue-500 transition-all duration-200" aria-hidden="true"></i>
+            <section class="upload-section" aria-label="上传图片" data-i18n-aria-label="uploadSectionLabel">
+                <div id="dropZone" role="button" tabindex="0" aria-label="上传图片：点击、按 Enter 或空格键，或拖放图片" data-i18n-aria-label="uploadAreaLabel" aria-describedby="uploadHint uploadStatus">
+                    <div class="upload-content">
+                        <span class="upload-icon"><svg class="icon"><use href="#icon-upload"/></svg></span>
+                        <div class="upload-copy">
+                            <p class="upload-title" data-i18n="dropzoneText">点击上传或将图片拖到页面任意位置</p>
+                            <p id="uploadHint" data-i18n="dropzoneSubtext">浏览器本地实现，不会上传到云端</p>
                         </div>
+                        <span class="upload-action"><span data-i18n="chooseImage">选择图片</span><svg class="icon"><use href="#icon-chevron"/></svg></span>
+                    </div>
+                    <div class="upload-loading" aria-hidden="true">
+                        <span class="spinner"></span>
+                        <span data-i18n="parsingImage">正在读取图片中的创作信息…</span>
+                    </div>
+                    <label for="fileInput" class="sr-only" data-i18n="fileInputLabel">选择图片文件</label>
+                    <input type="file" id="fileInput" class="hidden" accept="image/*" tabindex="-1">
+                </div>
+                <div class="upload-meta">
+                    <span><svg class="icon"><use href="#icon-image"/></svg><span data-i18n="supportedImages">PNG、JPEG、WebP 等常见图片格式，最大 25 MB</span></span>
+                    <span class="privacy-note"><svg class="icon"><use href="#icon-lock"/></svg><span data-i18n="privacyNote">图片不会离开你的设备</span></span>
+                </div>
+                <p id="uploadStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+            </section>
+
+            <section class="gallery-section" aria-labelledby="galleryTitle">
+                <div class="section-heading">
+                    <div>
+                        <h2 id="galleryTitle" data-i18n="galleryTitle">从一张图片开始</h2>
+                        <p data-i18n="galleryDescription">选择示例，发现图片背后的创作参数</p>
+                    </div>
+                    <span class="gallery-hint"><span data-i18n="galleryHint">点击解析 · 拖动浏览</span><svg class="icon"><use href="#icon-chevron"/></svg></span>
+                </div>
+                <div id="photoWall" class="photo-wall">
+                    <div id="photoWallScroller" class="photo-wall-scroller">
+                        <div id="photoRow1" class="photo-row"></div>
+                        <div id="photoRow2" class="photo-row"></div>
+                    </div>
+                    <button id="scrollLeftBtn" type="button" aria-label="向左滚动" data-i18n-aria-label="scrollLeft" class="gallery-nav gallery-nav-left">
+                        <svg class="icon icon-reverse" aria-hidden="true"><use href="#icon-chevron"/></svg>
                     </button>
-                    <div id="jsonViewer" aria-hidden="false" class="bg-gray-200 dark:bg-gray-900 rounded-lg scrollbar-thin scrollbar-thumb-blue-500 scrollbar-track-gray-100 dark:scrollbar-thumb-blue-400 dark:scrollbar-track-gray-800">
-                        <code class="text-gray-700 dark:text-gray-200 language-json whitespace-pre-wrap break-words"
-                            id="jsonContent"></code>
+                    <button id="scrollRightBtn" type="button" aria-label="向右滚动" data-i18n-aria-label="scrollRight" class="gallery-nav gallery-nav-right">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-chevron"/></svg>
+                    </button>
+                </div>
+            </section>
+
+            <section id="result" class="result-workspace hidden" aria-labelledby="resultTitle" aria-live="polite">
+                <div class="section-heading result-heading">
+                    <div>
+                        <div class="eyebrow"><span></span><span data-i18n="resultEyebrow">解析完成</span></div>
+                        <h2 id="resultTitle" data-i18n="resultTitle">图片的创作信息</h2>
+                    </div>
+                    <button id="newImageButton" type="button" class="button button-secondary"><svg class="icon"><use href="#icon-upload"/></svg><span data-i18n="analyzeAnother">解析另一张</span></button>
+                </div>
+
+                <div class="result-grid">
+                    <div class="preview-column">
+                        <figure class="image-preview">
+                            <div class="preview-stage">
+                                <img id="previewImage" src="" alt="图片预览" data-i18n-alt="previewAlt">
+                            </div>
+                            <figcaption class="preview-caption">
+                                <span class="preview-label"><span data-i18n="imagePreview">原图预览</span></span>
+                                <span id="dimensions-section" class="hidden"><span id="dimensions-content"></span></span>
+                            </figcaption>
+                        </figure>
+                        <div class="local-result-note"><svg class="icon"><use href="#icon-lock"/></svg><span data-i18n="localResultNote">所有信息均在你的浏览器中解析</span></div>
+                    </div>
+
+                    <div class="metadata-info">
+                        <section class="metadata-card overview-card" aria-labelledby="overviewTitle">
+                            <div class="metadata-card-heading">
+                                <h3 id="overviewTitle" data-i18n="generationOverview">生成概览</h3>
+                                <span id="generator-section" class="generator-badge hidden"><svg class="icon"><use href="#icon-sparkles"/></svg><span id="generator-content"></span></span>
+                            </div>
+                            <div id="generation-section" class="parameter-grid hidden">
+                                <div id="sampler-content" class="parameter-item hidden"><span class="parameter-label" data-i18n="sampler"></span><span id="sampler-value" class="parameter-value"></span></div>
+                                <div id="scheduler-content" class="parameter-item hidden"><span class="parameter-label" data-i18n="scheduler"></span><span id="scheduler-value" class="parameter-value"></span></div>
+                                <div id="cfg-content" class="parameter-item hidden"><span class="parameter-label" data-i18n="CFG">CFG</span><span id="cfg-value" class="parameter-value"></span></div>
+                                <div id="steps-content" class="parameter-item hidden"><span class="parameter-label" data-i18n="steps"></span><span id="steps-value" class="parameter-value"></span></div>
+                                <div id="seed-content" class="parameter-item parameter-seed hidden"><span class="parameter-label" data-i18n="seed"></span><span id="seed-value" class="parameter-value"></span></div>
+                            </div>
+                            <div id="model-section" class="resource-section hidden">
+                                <div class="resource-heading">
+                                    <h4 data-i18n="resources"></h4>
+                                    <a id="model-link" href="#" target="_blank" rel="noopener noreferrer" class="text-link"><span data-i18n="findModel"></span><svg class="icon"><use href="#icon-external"/></svg></a>
+                                </div>
+                                <div id="model-row" class="model-row hidden"><span class="resource-type">CHECKPOINT</span><div id="model-content"></div></div>
+                                <div id="resources-section" class="resource-details hidden">
+                                    <button id="resourcesToggle" type="button" class="resources-toggle" aria-expanded="false" aria-controls="resourcesViewer">
+                                        <span data-i18n="moreResources">其他模型与 LoRA</span><span id="resources-count" class="resources-count"></span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"/></svg>
+                                    </button>
+                                    <div id="resourcesViewer" class="resources-viewer hidden" aria-hidden="true"><ul id="resources-content" class="resource-list"></ul></div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section id="prompt-section" class="metadata-card prompt-panel hidden" aria-labelledby="promptTitle">
+                            <div class="prompt-heading">
+                                <h3 id="promptTitle"><span class="prompt-marker prompt-marker-positive"></span><span data-i18n="positivePrompt"></span></h3>
+                                <button id="copy-prompt" type="button" class="copy-btn" aria-live="polite" aria-atomic="true">
+                                    <svg class="icon copy-icon" aria-hidden="true"><use href="#icon-copy"/></svg>
+                                    <svg class="icon copy-check" aria-hidden="true"><use href="#icon-check"/></svg>
+                                    <span data-i18n="copy" class="copy-default"></span><span data-i18n="copied" class="copy-success hidden"></span>
+                                </button>
+                            </div>
+                            <div class="prompt-legend"><span><i class="highlight-character" data-i18n="characterTag">角色</i></span><span><i class="highlight-artist" data-i18n="artistTag">画师 / 画风</i></span></div>
+                            <p id="prompt-content" class="prompt-content"></p>
+                        </section>
+
+                        <section id="negative-prompt-section" class="metadata-card prompt-panel hidden" aria-labelledby="negativePromptTitle">
+                            <div class="prompt-heading">
+                                <h3 id="negativePromptTitle"><span class="prompt-marker prompt-marker-negative"></span><span data-i18n="negativePrompt"></span></h3>
+                                <button id="copy-negative-prompt" type="button" class="copy-btn" aria-live="polite" aria-atomic="true">
+                                    <svg class="icon copy-icon" aria-hidden="true"><use href="#icon-copy"/></svg>
+                                    <svg class="icon copy-check" aria-hidden="true"><use href="#icon-check"/></svg>
+                                    <span data-i18n="copy" class="copy-default"></span><span data-i18n="copied" class="copy-success hidden"></span>
+                                </button>
+                            </div>
+                            <p id="negative-prompt-content" class="prompt-content"></p>
+                        </section>
                     </div>
                 </div>
-            </div>
-        </div>
+
+                <section class="json-panel" aria-labelledby="jsonTitle">
+                    <button id="jsonToggle" type="button" aria-expanded="false" aria-controls="jsonViewer" class="collapsed">
+                        <span class="json-title"><span class="json-icon">{ }</span><span><h3 id="jsonTitle" data-i18n="fullMetadata">完整元数据</h3><span data-i18n="metadataDescription">查看图片中包含的原始 EXIF 与生成数据</span></span></span>
+                        <svg class="icon" aria-hidden="true"><use href="#icon-chevron"/></svg>
+                    </button>
+                    <div id="jsonViewer" aria-hidden="true" class="collapsed"><pre><code class="language-json" id="jsonContent"></code></pre></div>
+                </section>
+            </section>
+        </main>
+
+        <footer class="app-footer">
+            <span><span class="footer-sparkle">✦</span><span data-i18n="footerText">让每一张 AI 图片的创作过程有迹可循</span></span>
+            <a href="https://github.com/looyun/spell/issues" target="_blank" rel="noopener noreferrer"><svg class="icon"><use href="#icon-github"/></svg><span data-i18n="reportIssues">报告问题</span></a>
+        </footer>
     </div>
 
-    <!-- Scroll to top button -->
-    <button id="scrollToTop" type="button" aria-label="回到顶部" data-i18n-aria-label="scrollToTop" class="fixed bottom-8 right-8 z-50 hidden w-12 h-12 rounded-full bg-blue-500 dark:bg-blue-600 text-white shadow-lg hover:bg-blue-600 dark:hover:bg-blue-700 transition-all duration-300 flex items-center justify-center">
-        <i class="ri-arrow-up-line text-2xl" aria-hidden="true"></i>
+    <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+    <button id="scrollToTop" type="button" aria-label="回到顶部" data-i18n-aria-label="scrollToTop" class="scroll-to-top hidden">
+        <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up"/></svg>
     </button>
-
-    <!-- Footer with GitHub link -->
-    <footer class="container mx-auto px-4 py-6 max-w-7xl text-center text-gray-500 dark:text-gray-400 text-sm">
-        <a href="https://github.com/looyun/spell/issues" target="_blank"
-           class="inline-flex items-center gap-2 hover:text-blue-500 dark:hover:text-blue-400 transition-colors">
-            <i class="ri-github-fill"></i>
-            <span data-i18n="reportIssues">报告问题/Report Issues</span>
-        </a>
-    </footer>
 </body>
 
 </html>

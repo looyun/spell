@@ -1,4 +1,5 @@
 import { t } from '../i18n.js';
+import { getScrollBehavior, showToast } from './feedback.js';
 
 let previewUrl = null;
 
@@ -23,6 +24,7 @@ export function initCopyButtons() {
                 resetTimer = setTimeout(() => resetCopyButton(btn), 2000);
             } catch (error) {
                 console.error('复制失败:', error);
+                showToast(t('copyFailed'), 'error');
             }
         });
     });
@@ -59,7 +61,7 @@ export async function handleFile(file, options = {}) {
         releasePreview();
         previewUrl = objectUrl;
         resultDiv?.classList.remove('hidden');
-        resultDiv?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        resultDiv?.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
     } catch (error) {
         if (objectUrl !== previewUrl) URL.revokeObjectURL(objectUrl);
         throw error;
@@ -68,6 +70,20 @@ export async function handleFile(file, options = {}) {
         previewImage.onerror = null;
         signal?.removeEventListener('abort', onAbort);
     }
+}
+
+export function initResourceToggle() {
+    const toggle = document.getElementById('resourcesToggle');
+    const viewer = document.getElementById('resourcesViewer');
+    if (!toggle || !viewer) return;
+
+    toggle.addEventListener('click', () => {
+        const expanded = toggle.getAttribute('aria-expanded') !== 'true';
+        toggle.setAttribute('aria-expanded', String(expanded));
+        viewer.classList.toggle('hidden', !expanded);
+        viewer.setAttribute('aria-hidden', String(!expanded));
+        viewer.inert = !expanded;
+    });
 }
 
 export function displayMetadata(metadata, _matchers) {
@@ -88,7 +104,8 @@ export function displayMetadata(metadata, _matchers) {
         }
     }
     updateField('sampler', metadata.sampler);
-    updateField('scheduler', metadata.scheduler);    updateField('cfg', metadata.cfg);
+    updateField('scheduler', metadata.scheduler);
+    updateField('cfg', metadata.cfg);
     updateField('steps', metadata.steps);
     updateField('seed', metadata.seed);
 
@@ -143,7 +160,7 @@ export function displayMetadata(metadata, _matchers) {
     const jsonContent = document.getElementById('jsonContent');
     if (jsonContent) {
         jsonContent.textContent = JSON.stringify(metadata.rawTags, null, 2);
-        jsonContent.classList.add('whitespace-pre');
+        jsonContent.classList.remove('whitespace-pre');
     }
 }
 
@@ -172,6 +189,9 @@ function updateSection(id, content) {
 function renderResources(metadata) {
     const section = document.getElementById('resources-section');
     const container = document.getElementById('resources-content');
+    const toggle = document.getElementById('resourcesToggle');
+    const viewer = document.getElementById('resourcesViewer');
+    const count = document.getElementById('resources-count');
     if (!section || !container) return false;
 
     const models = Array.isArray(metadata.models) ? metadata.models : [];
@@ -192,25 +212,26 @@ function renderResources(metadata) {
     if (resources.length === 0) {
         section.classList.add('hidden');
         container.replaceChildren();
+        if (count) count.textContent = '';
         return false;
     }
 
     const fragment = document.createDocumentFragment();
     for (const resource of resources) {
         const item = document.createElement('li');
-        item.className = 'flex items-start gap-2 py-1 border-b border-gray-200 last:border-0 dark:border-gray-700';
+        item.className = 'resource-item';
 
         const type = document.createElement('span');
         const resourceType = resource.type === 'lora' ? t('lora') : String(resource.type || 'model').toUpperCase();
-        type.className = 'shrink-0 rounded bg-gray-200 px-1.5 py-0.5 text-xs font-medium dark:bg-gray-700';
+        type.className = 'resource-type';
         type.textContent = resourceType;
 
         const name = document.createElement('span');
-        name.className = 'min-w-0 flex-1 break-all';
+        name.className = 'resource-name';
         name.textContent = resource.name;
 
         const meta = document.createElement('span');
-        meta.className = 'shrink-0 text-xs text-gray-500 dark:text-gray-400';
+        meta.className = 'resource-meta';
         const details = [];
         if (Number.isFinite(Number(resource.weight)) && resource.weight !== null && resource.weight !== '') {
             details.push(`${t('weight')}: ${Number(resource.weight)}`);
@@ -218,7 +239,7 @@ function renderResources(metadata) {
         if (resource.enabled === false) details.push(t('disabled'));
         meta.textContent = details.join(' · ');
         item.setAttribute('aria-label', [resourceType, resource.name, ...details].join(' '));
-        if (resource.enabled === false) item.classList.add('opacity-60');
+        if (resource.enabled === false) item.classList.add('is-disabled');
 
         item.append(type, name);
         if (meta.textContent) item.append(meta);
@@ -227,6 +248,13 @@ function renderResources(metadata) {
 
     container.replaceChildren(fragment);
     section.classList.remove('hidden');
+    if (count) count.textContent = String(resources.length);
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    if (viewer) {
+        viewer.classList.add('hidden');
+        viewer.setAttribute('aria-hidden', 'true');
+        viewer.inert = true;
+    }
     return true;
 }
 
@@ -258,11 +286,13 @@ export function renderHighlightedPrompt(container, text, characterMatches = [], 
 }
 
 function showCopySuccess(btn) {
+    btn.classList.add('is-copied');
     btn.querySelector('.copy-default')?.classList.add('hidden');
     btn.querySelector('.copy-success')?.classList.remove('hidden');
 }
 
 function resetCopyButton(btn) {
+    btn.classList.remove('is-copied');
     btn.querySelector('.copy-default')?.classList.remove('hidden');
     btn.querySelector('.copy-success')?.classList.add('hidden');
 }

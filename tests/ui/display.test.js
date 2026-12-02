@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { displayMetadata, handleFile, renderHighlightedPrompt } from '../../src/ui/display.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { displayMetadata, handleFile, initCopyButtons, initResourceToggle, renderHighlightedPrompt } from '../../src/ui/display.js';
 
 describe('renderHighlightedPrompt', () => {
     let container;
@@ -92,7 +92,10 @@ describe('displayMetadata', () => {
             <div id="model-section">
                 <a id="model-link"></a>
                 <div id="model-row" class="hidden"><div id="model-content"></div></div>
-                <div id="resources-section" class="hidden"><ul id="resources-content"></ul></div>
+                <div id="resources-section" class="hidden">
+                    <button id="resourcesToggle" aria-expanded="false" aria-controls="resourcesViewer"><span id="resources-count"></span></button>
+                    <div id="resourcesViewer" class="hidden" aria-hidden="true"><ul id="resources-content"></ul></div>
+                </div>
             </div>
             <div id="generation-section">
                 <div id="sampler-content"><span id="sampler-value"></span></div>
@@ -144,6 +147,9 @@ describe('displayMetadata', () => {
         expect(document.getElementById('model-row').classList.contains('hidden')).toBe(false);
         expect(document.getElementById('model-link').classList.contains('hidden')).toBe(false);
         expect(items).toHaveLength(3);
+        expect(document.getElementById('resourcesViewer').classList.contains('hidden')).toBe(true);
+        expect(document.getElementById('resourcesToggle').getAttribute('aria-expanded')).toBe('false');
+        expect(document.getElementById('resources-count').textContent).toBe('3');
         expect(items[0].textContent).toContain('VAE');
         expect(items[0].textContent).toContain('vae.safetensors');
         const style = items.find(item => item.textContent.includes('style.safetensors'));
@@ -160,5 +166,65 @@ describe('displayMetadata', () => {
         expect(document.getElementById('model-row').classList.contains('hidden')).toBe(true);
         expect(document.getElementById('model-link').classList.contains('hidden')).toBe(true);
         expect(document.querySelector('#resources-content li').textContent).toContain('vae.safetensors');
+    });
+
+    it('keeps auxiliary resources collapsed until requested and resets for the next image', () => {
+        initResourceToggle();
+        displayMetadata({ models: [{ name: 'vae.safetensors', type: 'vae' }] });
+        const toggle = document.getElementById('resourcesToggle');
+        const viewer = document.getElementById('resourcesViewer');
+        expect(viewer.classList.contains('hidden')).toBe(true);
+        expect(viewer.inert).toBe(true);
+
+        toggle.click();
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        expect(viewer.classList.contains('hidden')).toBe(false);
+        expect(viewer.inert).toBe(false);
+
+        displayMetadata({ loras: [{ name: 'style.safetensors', type: 'lora' }] });
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(viewer.classList.contains('hidden')).toBe(true);
+        expect(document.getElementById('resources-count').textContent).toBe('1');
+    });
+});
+
+describe('copy feedback', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        document.body.innerHTML = `
+            <button class="copy-btn" data-content="prompt text">
+                <span class="copy-default">Copy</span><span class="copy-success hidden">Copied</span>
+            </button>
+            <div id="toastRegion"></div>`;
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it('shows success feedback and restores the button after two seconds', async () => {
+        Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue() } });
+        initCopyButtons();
+        const button = document.querySelector('.copy-btn');
+        button.click();
+        await Promise.resolve();
+
+        expect(navigator.clipboard.writeText).toHaveBeenCalledWith('prompt text');
+        expect(button.classList.contains('is-copied')).toBe(true);
+        expect(button.querySelector('.copy-success').classList.contains('hidden')).toBe(false);
+        vi.advanceTimersByTime(2000);
+        expect(button.classList.contains('is-copied')).toBe(false);
+    });
+
+    it('shows a visible error when clipboard access fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+        initCopyButtons();
+        document.querySelector('.copy-btn').click();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(document.querySelector('.toast-error').textContent).toMatch(/复制|copy|コピー|복사/);
     });
 });
