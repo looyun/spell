@@ -10,7 +10,7 @@ import {
     addToPhotoWall
 } from './ui/components.js';
 import { initDragDrop } from './ui/drag-drop.js';
-import { handleFile, displayMetadata, initCopyButtons, initResourceToggle, initPreviewLightbox } from './ui/display.js';
+import { handleFile, displayMetadata, initCopyButtons, initResourceToggle, initPreviewLightbox, initComfyUILauncher } from './ui/display.js';
 import { fetchImageFile, MAX_IMAGE_BYTES } from './ui/image-source.js';
 import { announceUploadStatus, showToast } from './ui/feedback.js';
 import { t } from './i18n.js';
@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     initCopyButtons();
     initResourceToggle();
     initPreviewLightbox();
+    initComfyUILauncher();
     initDragDrop(processImage);
     document.getElementById('newImageButton')?.addEventListener('click', () => {
         document.getElementById('fileInput')?.click();

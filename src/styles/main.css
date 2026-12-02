@@ -4,6 +4,11 @@
 @plugin 'tailwind-scrollbar';
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Application markup toggles visibility with the `hidden` class. Keep it
+   authoritative over component display rules so empty badges and rows stay out
+   of the layout. */
+.hidden { display: none !important; }
+
 @theme {
   --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
@@ -513,6 +518,9 @@ button:disabled {
 .button .icon { width: 16px; height: 16px; }
 .button-secondary { border-color: var(--line); background: var(--surface); color: var(--ink-secondary); }
 .button-secondary:hover { border-color: var(--line-strong); background: var(--surface-hover); color: var(--ink); }
+.button-primary { background: var(--brand); color: #fff; }
+.button-primary:hover { background: var(--brand-strong); }
+.dark .button-primary { color: #17182a; }
 
 .result-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 24px; align-items: start; }
 .preview-column { position: sticky; top: 24px; min-width: 0; }
@@ -547,8 +555,13 @@ button:disabled {
 .metadata-card { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-card); }
 .metadata-card-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
 .metadata-card h3 { margin: 0; font-size: 14px; font-weight: 650; }
-.generator-badge { display: inline-flex; align-items: center; gap: 5px; max-width: 65%; padding: 4px 9px; border-radius: 6px; background: var(--brand-soft); color: var(--brand); font-size: 10px; font-weight: 550; overflow-wrap: anywhere; }
+.generator-badge { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 9px; border-radius: 6px; background: var(--brand-soft); color: var(--brand); font-size: 10px; font-weight: 550; overflow-wrap: anywhere; }
 .generator-badge .icon { width: 12px; height: 12px; }
+.overview-actions { display: flex; align-items: center; gap: 7px; min-width: 0; margin-left: auto; }
+.comfyui-launcher { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: 0 0 auto; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--brand-soft); color: var(--brand); font-size: 10px; font-weight: 550; line-height: 1; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+.comfyui-launcher:hover { background: var(--brand); color: #fff; }
+.dark .comfyui-launcher:hover { color: #17182a; }
+.comfyui-launcher .icon { width: 11px; height: 11px; }
 
 .parameter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
 .parameter-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -613,6 +626,42 @@ button:disabled {
 #jsonViewer pre { min-height: 0; max-height: 520px; margin: 0; padding: 20px 22px; overflow: auto; background: var(--surface-subtle); scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 #jsonViewer.collapsed { display: none; }
 #jsonContent { color: var(--ink-secondary); font-family: var(--font-mono); font-size: 11px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.comfyui-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+}
+.comfyui-dialog::backdrop { background: rgb(15 16 24 / 0.45); backdrop-filter: blur(3px); }
+.comfyui-dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.comfyui-dialog:focus { outline: none; }
+.comfyui-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.comfyui-dialog-heading h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.comfyui-dialog-close { display: grid; place-items: center; width: 30px; height: 30px; margin: -4px -4px -4px 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink-muted); cursor: pointer; }
+.comfyui-dialog-close:hover { background: var(--surface-hover); color: var(--ink); }
+.comfyui-dialog-close .icon { width: 16px; height: 16px; }
+.comfyui-dialog-hint { margin: 0; padding: 10px 12px; border-radius: 9px; background: var(--success-soft); color: var(--success); font-size: 11.5px; line-height: 1.7; }
+.comfyui-dialog-hint.is-error { background: var(--danger-soft); color: var(--danger); }
+.comfyui-address-row { display: flex; gap: 8px; align-items: stretch; }
+.comfyui-address-field { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-subtle); transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease; }
+.comfyui-address-field:focus-within { border-color: var(--brand); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent); }
+.comfyui-address-field:has(input[aria-invalid="true"]) { border-color: var(--danger); }
+.comfyui-address-field .icon { flex: 0 0 auto; width: 15px; height: 15px; color: var(--ink-muted); }
+.comfyui-address-field:focus-within .icon { color: var(--brand); }
+.comfyui-address-row input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-family: var(--font-mono); font-size: 12px; }
+.comfyui-address-row input::placeholder { color: var(--ink-muted); opacity: 0.7; }
+.comfyui-address-row .button { flex: 0 0 auto; min-height: 42px; border-radius: 10px; }
+.comfyui-dialog-error { margin: -6px 0 0; color: var(--danger); font-size: 11px; }
+.comfyui-dialog-footer { display: flex; justify-content: flex-end; margin-top: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
+.text-button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; border: 0; background: transparent; color: var(--ink-muted); font-size: 11px; cursor: pointer; }
+.text-button:hover { color: var(--brand); }
+.text-button .icon { width: 13px; height: 13px; }
 
 .image-lightbox {
   position: fixed;
@@ -804,6 +853,10 @@ html.lightbox-open body { overflow: hidden; }
   .generator-badge { max-width: 100%; }
   .resource-item { gap: 5px 7px; }
   .resource-meta { flex-basis: 100%; padding-left: 0; }
+  .comfyui-dialog-body { padding: 16px; }
+  .comfyui-address-row { gap: 6px; }
+  .comfyui-address-field { padding: 0 9px; gap: 6px; }
+  .comfyui-address-row input { font-size: 11px; }
   .app-footer { flex-direction: column; gap: 10px; text-align: center; }
 }
 

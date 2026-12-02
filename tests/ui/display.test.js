@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { displayMetadata, handleFile, initCopyButtons, initPreviewLightbox, initResourceToggle, renderHighlightedPrompt } from '../../src/ui/display.js';
+import { displayMetadata, handleFile, initComfyUILauncher, initCopyButtons, initPreviewLightbox, initResourceToggle, renderHighlightedPrompt } from '../../src/ui/display.js';
 
 describe('renderHighlightedPrompt', () => {
     let container;
@@ -85,7 +85,13 @@ describe('handleFile', () => {
 });
 
 describe('displayMetadata', () => {
+    let comfyDialog;
+    const originalOpen = window.open;
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+
     beforeEach(() => {
+        localStorage.removeItem('comfyui-url');
         document.body.innerHTML = `
             <div id="generator-section"><div id="generator-content"></div></div>
             <div id="dimensions-section"><div id="dimensions-content"></div></div>
@@ -106,7 +112,32 @@ describe('displayMetadata', () => {
             </div>
             <div id="prompt-section"><p id="prompt-content"></p><button id="copy-prompt"></button></div>
             <div id="negative-prompt-section"><p id="negative-prompt-content"></p><button id="copy-negative-prompt"></button></div>
+            <button id="comfyui-launcher" class="hidden"></button>
+            <dialog id="comfyuiDialog" tabindex="-1">
+                <form id="comfyuiForm">
+                    <p id="comfyuiCopyHint"></p>
+                    <input id="comfyuiAddress">
+                    <p id="comfyuiAddressError" hidden></p>
+                    <button id="comfyuiClose" type="button"></button>
+                    <button id="download-workflow" type="button"></button>
+                </form>
+            </dialog>
+            <div id="toastRegion"></div>
             <code id="jsonContent"></code>`;
+        comfyDialog = document.getElementById('comfyuiDialog');
+        comfyDialog.showModal = vi.fn(() => comfyDialog.setAttribute('open', ''));
+        comfyDialog.close = vi.fn(() => {
+            comfyDialog.removeAttribute('open');
+            comfyDialog.dispatchEvent(new Event('close'));
+        });
+    });
+
+    afterEach(() => {
+        window.open = originalOpen;
+        URL.createObjectURL = originalCreateObjectURL;
+        URL.revokeObjectURL = originalRevokeObjectURL;
+        localStorage.removeItem('comfyui-url');
+        vi.restoreAllMocks();
     });
 
     it('shows sampler-only settings and clears stale sections on the next render', () => {
@@ -185,6 +216,119 @@ describe('displayMetadata', () => {
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
         expect(viewer.classList.contains('hidden')).toBe(true);
         expect(document.getElementById('resources-count').textContent).toBe('1');
+    });
+
+    it('shows the ComfyUI launcher only when an embedded workflow exists', () => {
+        const workflow = { nodes: [{ id: 1, type: 'KSampler' }], links: [] };
+        displayMetadata({ model: 'test.safetensors', rawTags: { workflow: { value: JSON.stringify(workflow) } } });
+        expect(document.getElementById('comfyui-launcher').classList.contains('hidden')).toBe(false);
+
+        displayMetadata({ rawTags: { prompt: { value: '{}' } } });
+        expect(document.getElementById('comfyui-launcher').classList.contains('hidden')).toBe(true);
+    });
+
+    it('copies the workflow and opens the address dialog', async () => {
+        const writeText = vi.fn().mockResolvedValue();
+        Object.assign(navigator, { clipboard: { writeText } });
+        window.open = vi.fn();
+        initComfyUILauncher();
+        const workflow = { nodes: [{ id: 1, type: 'KSampler' }], links: [] };
+        displayMetadata({ model: 'test.safetensors', rawTags: { workflow: { value: JSON.stringify(workflow) } } });
+
+        document.getElementById('comfyui-launcher').click();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(writeText).toHaveBeenCalledWith(expect.stringContaining('KSampler'));
+        expect(comfyDialog.hasAttribute('open')).toBe(true);
+        expect(document.getElementById('comfyuiAddress').value).toBe('http://127.0.0.1:8188/');
+        expect(document.getElementById('comfyuiCopyHint').textContent).toMatch(/复制|copied|コピー|복사/i);
+        expect(window.open).not.toHaveBeenCalled();
+    });
+
+    it('does not focus the input and caches valid edits immediately', async () => {
+        Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue() } });
+        window.open = vi.fn();
+        initComfyUILauncher();
+        const workflow = { nodes: [{ id: 1, type: 'KSampler' }], links: [] };
+        displayMetadata({ model: 'test.safetensors', rawTags: { workflow: { value: JSON.stringify(workflow) } } });
+        document.getElementById('comfyui-launcher').click();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        const input = document.getElementById('comfyuiAddress');
+        expect(document.activeElement).toBe(comfyDialog);
+
+        input.value = '192.168.1.20:8188';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(localStorage.getItem('comfyui-url')).toBe('http://192.168.1.20:8188/');
+
+        comfyDialog.close();
+        document.getElementById('comfyui-launcher').click();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(input.value).toBe('http://192.168.1.20:8188/');
+    });
+
+    it('uses the cached address and opens a normalized URL', async () => {
+        localStorage.setItem('comfyui-url', 'http://192.168.1.5:8188/');
+        Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue() } });
+        window.open = vi.fn();
+        initComfyUILauncher();
+        const workflow = { nodes: [{ id: 1, type: 'KSampler' }], links: [] };
+        displayMetadata({ model: 'test.safetensors', rawTags: { workflow: { value: JSON.stringify(workflow) } } });
+        document.getElementById('comfyui-launcher').click();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        const input = document.getElementById('comfyuiAddress');
+        expect(input.value).toBe('http://192.168.1.5:8188/');
+
+        input.value = '192.168.1.6:8188';
+        document.getElementById('comfyuiForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+        expect(window.open).toHaveBeenCalledWith('http://192.168.1.6:8188/', '_blank', 'noopener');
+        expect(localStorage.getItem('comfyui-url')).toBe('http://192.168.1.6:8188/');
+        expect(comfyDialog.hasAttribute('open')).toBe(false);
+    });
+
+    it('rejects an invalid ComfyUI address without opening a page', async () => {
+        Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue() } });
+        window.open = vi.fn();
+        initComfyUILauncher();
+        const workflow = { nodes: [{ id: 1, type: 'KSampler' }], links: [] };
+        displayMetadata({ model: 'test.safetensors', rawTags: { workflow: { value: JSON.stringify(workflow) } } });
+        document.getElementById('comfyui-launcher').click();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        const input = document.getElementById('comfyuiAddress');
+        input.value = 'ftp://example.com';
+        document.getElementById('comfyuiForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+        expect(window.open).not.toHaveBeenCalled();
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(document.getElementById('comfyuiAddressError').hidden).toBe(false);
+        expect(comfyDialog.hasAttribute('open')).toBe(true);
+    });
+
+    it('falls back to downloading when the workflow cannot be copied', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+        URL.createObjectURL = vi.fn(() => 'blob:workflow');
+        URL.revokeObjectURL = vi.fn();
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        initComfyUILauncher();
+        const workflow = { nodes: [{ id: 1, type: 'KSampler' }], links: [] };
+        displayMetadata({ model: 'test.safetensors', rawTags: { workflow: { value: JSON.stringify(workflow) } } });
+
+        document.getElementById('comfyui-launcher').click();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(clickSpy).toHaveBeenCalled();
+        expect(document.getElementById('comfyuiCopyHint').classList.contains('is-error')).toBe(true);
+        expect(comfyDialog.hasAttribute('open')).toBe(true);
     });
 });
 

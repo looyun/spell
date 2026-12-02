@@ -2,6 +2,8 @@ import { t } from '../i18n.js';
 import { getScrollBehavior, showToast } from './feedback.js';
 
 let previewUrl = null;
+let currentWorkflow = null;
+let currentWorkflowFilename = 'comfyui-workflow.json';
 
 function releasePreview() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -154,6 +156,166 @@ export function initPreviewLightbox() {
     });
 }
 
+function readComfyWorkflow(metadata) {
+    const raw = metadata?.rawTags?.workflow;
+    const value = raw && typeof raw === 'object' && 'value' in raw ? raw.value : raw;
+    if (!value) return null;
+    try {
+        const workflow = typeof value === 'string' ? JSON.parse(value) : value;
+        return workflow && Array.isArray(workflow.nodes) ? workflow : null;
+    } catch {
+        return null;
+    }
+}
+
+function getWorkflowFilename(model) {
+    const base = typeof model === 'string'
+        ? model.trim().split(/[\\/]/).pop()
+            .replace(/\.(safetensors|ckpt|pt|pth)$/i, '')
+            .replace(/[^\w.-]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+        : '';
+    return `${base || 'comfyui'}-workflow.json`;
+}
+
+function downloadWorkflowFile() {
+    if (!currentWorkflow) return;
+    const blob = new Blob([JSON.stringify(currentWorkflow, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = currentWorkflowFilename;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function normalizeComfyUrl(value) {
+    const trimmed = typeof value === 'string' ? value.trim() : '';
+    if (!trimmed) return null;
+    const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+    try {
+        const url = new URL(candidate);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+        return url.href;
+    } catch {
+        return null;
+    }
+}
+
+const COMFYUI_URL_KEY = 'comfyui-url';
+const DEFAULT_COMFYUI_URL = 'http://127.0.0.1:8188/';
+
+function loadComfyUrl() {
+    try {
+        return normalizeComfyUrl(localStorage.getItem(COMFYUI_URL_KEY)) || DEFAULT_COMFYUI_URL;
+    } catch {
+        return DEFAULT_COMFYUI_URL;
+    }
+}
+
+function saveComfyUrl(url) {
+    try {
+        localStorage.setItem(COMFYUI_URL_KEY, url);
+    } catch {
+        // The address still works for this visit when storage is blocked.
+    }
+}
+
+export function initComfyUILauncher() {
+    const launcher = document.getElementById('comfyui-launcher');
+    const dialog = document.getElementById('comfyuiDialog');
+    const form = document.getElementById('comfyuiForm');
+    const input = document.getElementById('comfyuiAddress');
+    const closeButton = document.getElementById('comfyuiClose');
+    const hint = document.getElementById('comfyuiCopyHint');
+    const addressError = document.getElementById('comfyuiAddressError');
+    const downloadButton = document.getElementById('download-workflow');
+    if (!launcher || !dialog || !form || !input) return;
+
+    const isOpen = () => dialog.hasAttribute('open');
+
+    const setHint = (message, isError = false) => {
+        if (!hint) return;
+        hint.textContent = message;
+        hint.classList.toggle('is-error', isError);
+    };
+
+    const setAddressError = (message) => {
+        if (!addressError) return;
+        addressError.textContent = message || '';
+        addressError.hidden = !message;
+        input.setAttribute('aria-invalid', String(Boolean(message)));
+    };
+
+    const closeDialog = () => {
+        if (isOpen()) {
+            if (typeof dialog.close === 'function') dialog.close();
+            else dialog.removeAttribute('open');
+        }
+    };
+
+    const openDialog = () => {
+        input.value = loadComfyUrl();
+        setAddressError('');
+        if (!isOpen()) {
+            if (typeof dialog.showModal === 'function') dialog.showModal();
+            else dialog.setAttribute('open', '');
+        }
+        dialog.focus();
+    };
+
+    launcher.addEventListener('click', async () => {
+        if (!currentWorkflow) return;
+        try {
+            await navigator.clipboard.writeText(JSON.stringify(currentWorkflow, null, 2));
+            setHint(t('workflowCopied'));
+        } catch (error) {
+            console.error('复制工作流失败:', error);
+            downloadWorkflowFile();
+            setHint(t('workflowCopyFailed'), true);
+        }
+        openDialog();
+    });
+
+    form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const url = normalizeComfyUrl(input.value);
+        if (!url) {
+            setAddressError(t('invalidComfyuiAddress'));
+            input.focus();
+            return;
+        }
+        input.value = url;
+        saveComfyUrl(url);
+        setAddressError('');
+        window.open(url, '_blank', 'noopener');
+        closeDialog();
+    });
+
+    input.addEventListener('input', () => {
+        const url = normalizeComfyUrl(input.value);
+        if (!url) return;
+        saveComfyUrl(url);
+        if (addressError && !addressError.hidden) setAddressError('');
+    });
+
+    closeButton?.addEventListener('click', closeDialog);
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) closeDialog();
+    });
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        closeDialog();
+    });
+    dialog.addEventListener('close', () => setAddressError(''));
+
+    downloadButton?.addEventListener('click', () => {
+        if (!currentWorkflow) return;
+        downloadWorkflowFile();
+        setHint(t('workflowDownloaded'));
+    });
+}
+
 export function displayMetadata(metadata, _matchers) {
     updateSection('generator', metadata.generator);
     updateSection('dimensions', metadata.dimensions
@@ -171,6 +333,10 @@ export function displayMetadata(metadata, _matchers) {
             modelLink.href = `https://civitai.com/search/models?modelType=Checkpoint&query=${encodeURIComponent(keyword)}`;
         }
     }
+    currentWorkflow = readComfyWorkflow(metadata);
+    currentWorkflowFilename = getWorkflowFilename(metadata.model);
+    document.getElementById('comfyui-launcher')?.classList.toggle('hidden', !currentWorkflow);
+
     updateField('sampler', metadata.sampler);
     updateField('scheduler', metadata.scheduler);
     updateField('cfg', metadata.cfg);
