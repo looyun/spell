@@ -20,7 +20,7 @@ let observers;
 
 function setupDom() {
     document.body.innerHTML = `
-        <div id="photoWall">
+        <div id="photoWall" class="photo-wall photo-wall-marquee">
             <div id="photoWallScroller">
                 <div id="photoRow1"></div>
                 <div id="photoRow2"></div>
@@ -68,19 +68,75 @@ afterEach(() => {
 });
 
 describe('initPhotoWall', () => {
-    it('greedily distributes a large manifest in linear time', async () => {
+    it('balances a large manifest across both rows', async () => {
         await initWall();
 
         const row1 = document.getElementById('photoRow1');
         const row2 = document.getElementById('photoRow2');
-        expect(row1.children.length + row2.children.length).toBe(manifest.length);
+        const originals = [...row1.children, ...row2.children]
+            .filter(item => !item.classList.contains('photo-item-clone'));
+        expect(originals).toHaveLength(manifest.length);
         expect(row1.children.length).toBeGreaterThan(0);
         expect(row2.children.length).toBeGreaterThan(0);
 
+        const widths = originals.map(item => Number(item.dataset.width));
         const sumWidths = (row) => Array.from(row.children)
+            .filter(item => !item.classList.contains('photo-item-clone'))
             .reduce((sum, item) => sum + Number(item.dataset.width), 0);
-        expect(Math.abs(sumWidths(row1) - sumWidths(row2))).toBeLessThanOrEqual(400);
+        expect(Math.abs(sumWidths(row1) - sumWidths(row2))).toBeLessThanOrEqual(Math.max(...widths));
         expect(observers[0].observe).toHaveBeenCalledTimes(manifest.length);
+    });
+
+    it('duplicates each row for a seamless loop and tracks viewport visibility', async () => {
+        await initWall();
+        const wall = document.getElementById('photoWall');
+        const row1 = document.getElementById('photoRow1');
+        const clones = row1.querySelectorAll('.photo-item-clone');
+
+        expect(clones.length).toBeGreaterThan(0);
+        expect(row1.style.getPropertyValue('--marquee-distance')).not.toBe('');
+        expect(clones[0].getAttribute('aria-hidden')).toBe('true');
+        expect(clones[0].tabIndex).toBe(-1);
+
+        const listener = vi.fn();
+        window.addEventListener('photowall:image-click', listener);
+        clones[0].click();
+        expect(listener).toHaveBeenCalledOnce();
+
+        wall.getBoundingClientRect = vi.fn(() => ({
+            top: 100, bottom: 300, left: 0, right: 600, width: 600, height: 200
+        }));
+        window.dispatchEvent(new Event('scroll'));
+        await new Promise(resolve => setTimeout(resolve, 40));
+        expect(wall.classList.contains('is-visible')).toBe(true);
+
+        wall.getBoundingClientRect = vi.fn(() => ({
+            top: -500, bottom: -300, left: 0, right: 600, width: 600, height: 200
+        }));
+        window.dispatchEvent(new Event('scroll'));
+        await new Promise(resolve => setTimeout(resolve, 40));
+        expect(wall.classList.contains('is-visible')).toBe(false);
+    });
+
+    it('skips loop clones when reduced motion is preferred', async () => {
+        vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+        await initWall();
+        expect(document.querySelectorAll('.photo-item-clone')).toHaveLength(0);
+    });
+
+    it('produces the same layout regardless of manifest order', () => {
+        const forward = components.distributeImages(manifest);
+        const reversed = components.distributeImages([...manifest].reverse());
+        const shuffled = components.distributeImages(
+            [...manifest].sort((a, b) => b.filename.localeCompare(a.filename))
+        );
+
+        const names = (rows) => [rows.row1, rows.row2]
+            .map(row => row.map(image => image.filename));
+        expect(names(reversed)).toEqual(names(forward));
+        expect(names(shuffled)).toEqual(names(forward));
+        expect([...names(forward)[0], ...names(forward)[1]].sort())
+            .toEqual(manifest.map(image => image.filename).sort());
     });
 
     it('bounds idle scheduling so the photo wall cannot starve', async () => {
@@ -92,18 +148,20 @@ describe('initPhotoWall', () => {
         await initWall();
 
         const img = document.querySelector('.photo-img');
+        const expectedSrc = img.dataset.src;
+        const expectedSrcset = img.dataset.srcset;
         expect(img.hasAttribute('src')).toBe(false);
         expect(img.hasAttribute('srcset')).toBe(false);
         expect(img.hasAttribute('sizes')).toBe(false);
-        expect(img.dataset.src).toBe('samples/a0.webp');
-        expect(img.dataset.srcset).toBe('samples/a0-320.webp 320w, samples/a0-640.webp 640w');
+        expect(expectedSrc).toMatch(/^samples\/a\d+\.webp$/);
+        expect(expectedSrcset).toMatch(/samples\/a\d+-320\.webp 320w/);
         expect(img.dataset.sizes).toBe('200px');
         expect(img.draggable).toBe(false);
 
         observers[0].callback([{ target: img.closest('.photo-item'), isIntersecting: true }]);
 
-        expect(img.src).toContain('samples/a0.webp');
-        expect(img.srcset).toBe(img.dataset.srcset);
+        expect(img.src).toContain(expectedSrc);
+        expect(img.srcset).toBe(expectedSrcset);
         expect(img.sizes).toBe('200px');
         expect(observers[0].unobserve).toHaveBeenCalledWith(img.closest('.photo-item'));
     });
@@ -112,13 +170,15 @@ describe('initPhotoWall', () => {
         await initWall();
         const listener = vi.fn();
         window.addEventListener('photowall:image-click', listener);
+        const image = document.querySelector('.photo-img');
+        const expectedUrl = image.dataset.originalUrl;
 
-        document.querySelector('.photo-img').click();
+        image.click();
         document.querySelector('.photo-item').click();
 
         expect(listener).toHaveBeenCalledTimes(2);
-        expect(listener.mock.calls[0][0].detail.url).toBe('samples/a0.webp');
-        expect(listener.mock.calls[1][0].detail.url).toBe('samples/a0.webp');
+        expect(listener.mock.calls[0][0].detail.url).toBe(expectedUrl);
+        expect(listener.mock.calls[1][0].detail.url).toBe(expectedUrl);
     });
 
     it('marks an image as failed when loading emits an error', async () => {
@@ -198,11 +258,12 @@ describe('photo wall keyboard access', () => {
     it('makes each photo item a focusable button labelled by its filename', async () => {
         await initWall();
         const item = document.querySelector('.photo-item');
+        const expectedLabel = item.getAttribute('aria-label');
 
         expect(item.getAttribute('role')).toBe('button');
         expect(item.tabIndex).toBe(0);
-        expect(item.getAttribute('aria-label')).toBe('a0.webp');
-        expect(item.querySelector('.photo-img').alt).toBe('a0.webp');
+        expect(expectedLabel).toMatch(/^a\d+\.webp$/);
+        expect(item.querySelector('.photo-img').alt).toBe(expectedLabel);
 
         item.focus();
         expect(document.activeElement).toBe(item);
@@ -213,32 +274,24 @@ describe('photo wall keyboard access', () => {
         const listener = vi.fn();
         window.addEventListener('photowall:image-click', listener);
         const item = document.querySelector('.photo-item');
+        const expectedUrl = item.querySelector('.photo-img').dataset.originalUrl;
 
         const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
         item.dispatchEvent(enter);
         expect(enter.defaultPrevented).toBe(true);
         expect(listener).toHaveBeenCalledOnce();
-        expect(listener.mock.calls[0][0].detail.url).toBe('samples/a0.webp');
+        expect(listener.mock.calls[0][0].detail.url).toBe(expectedUrl);
 
         const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
         item.dispatchEvent(space);
         expect(space.defaultPrevented).toBe(true);
         expect(listener).toHaveBeenCalledTimes(2);
-        expect(listener.mock.calls[1][0].detail.url).toBe('samples/a0.webp');
+        expect(listener.mock.calls[1][0].detail.url).toBe(expectedUrl);
     });
 });
 
-describe('photo wall pointer dragging', () => {
-    function pointerEvent(type, clientX) {
-        const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX });
-        Object.defineProperties(event, {
-            pointerId: { value: 1 },
-            isPrimary: { value: true }
-        });
-        return event;
-    }
-
-    it('drags with pointer events and suppresses the click after crossing the threshold', async () => {
+describe('photo wall marquee mode', () => {
+    it('leaves scrolling to the marquee and keeps normal clicks working', async () => {
         await initWall();
         const scroller = document.getElementById('photoWallScroller');
         const img = document.querySelector('.photo-img');
@@ -246,26 +299,15 @@ describe('photo wall pointer dragging', () => {
         window.addEventListener('photowall:image-click', listener);
         scroller.scrollLeft = 100;
 
-        img.dispatchEvent(pointerEvent('pointerdown', 10));
-        img.dispatchEvent(pointerEvent('pointermove', 20));
-        img.dispatchEvent(pointerEvent('pointerup', 20));
+        const event = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10 });
+        Object.defineProperties(event, {
+            pointerId: { value: 1 },
+            isPrimary: { value: true }
+        });
+        img.dispatchEvent(event);
         img.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 
-        expect(scroller.scrollLeft).toBe(88);
-        expect(listener).not.toHaveBeenCalled();
-    });
-
-    it('allows a normal click without exceeding the drag threshold', async () => {
-        await initWall();
-        const img = document.querySelector('.photo-img');
-        const listener = vi.fn();
-        window.addEventListener('photowall:image-click', listener);
-
-        img.dispatchEvent(pointerEvent('pointerdown', 10));
-        img.dispatchEvent(pointerEvent('pointermove', 12));
-        img.dispatchEvent(pointerEvent('pointerup', 12));
-        img.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-
+        expect(scroller.scrollLeft).toBe(100);
         expect(listener).toHaveBeenCalledOnce();
     });
 });

@@ -434,9 +434,13 @@ button:disabled {
 }
 
 .photo-wall:active { cursor: grabbing; }
-.photo-wall-scroller { display: flex; flex-direction: column; gap: 5px; height: 340px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.photo-wall-scroller { display: flex; flex-direction: column; gap: 5px; height: 340px; overflow: hidden; }
 .photo-wall-scroller::-webkit-scrollbar { display: none; }
-.photo-row { display: flex; flex: 0 0 167.5px; flex-wrap: nowrap; align-items: stretch; gap: 5px; width: max-content; min-width: 100%; }
+.photo-row { display: flex; flex: 0 0 167.5px; flex-wrap: nowrap; align-items: stretch; gap: 5px; width: max-content; min-width: 100%; animation: photo-marquee var(--marquee-duration, 40s) linear infinite; animation-play-state: paused; will-change: transform; }
+#photoRow2 { animation-direction: reverse; }
+.photo-wall.is-visible:not(:hover):not(:focus-within) .photo-row { animation-play-state: running; }
+.photo-wall:hover .photo-row,
+.photo-wall:focus-within .photo-row { animation-play-state: paused; }
 
 .photo-item {
   position: relative;
@@ -472,8 +476,8 @@ button:disabled {
 .skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent); animation: shimmer 1.8s infinite; }
 
 .gallery-nav {
+  display: none;
   position: absolute;
-  top: 50%;
   z-index: 2;
   display: grid;
   place-items: center;
@@ -772,6 +776,11 @@ html.lightbox-open body { overflow: hidden; }
 .toast-close .icon { width: 14px; height: 14px; margin: 0; }
 .toast.is-leaving { opacity: 0; transform: translateY(5px); transition: opacity 0.15s ease, transform 0.15s ease; }
 
+@keyframes photo-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--marquee-distance, -50%), 0, 0); }
+}
+
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shimmer { to { transform: translateX(100%); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
@@ -863,5 +872,6 @@ html.lightbox-open body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0ms !important; scroll-behavior: auto !important; }
+  .photo-row { animation: none !important; }
   .skeleton::after { animation: none; }
 }

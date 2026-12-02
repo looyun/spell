@@ -1,6 +1,6 @@
 import { t, getCurrentLang, setLanguage } from '../i18n.js';
 import sampleImages from '../assets/data/sample-images.json';
-import { getScrollBehavior, showToast } from './feedback.js';
+import { getScrollBehavior, prefersReducedMotion, showToast } from './feedback.js';
 
 const GAP = 0;
 const ROW_HEIGHT = 167.5;
@@ -141,6 +141,7 @@ function getPhotoItemWidth(aspectRatio) {
 function getRowWidth(row) {
     let width = 0;
     Array.from(row.children).forEach(item => {
+        if (item.classList.contains('photo-item-clone')) return;
         width += (parseFloat(item.dataset.width) || item.offsetWidth || DEFAULT_UPLOAD_WIDTH) + GAP;
     });
     return width;
@@ -204,6 +205,7 @@ function createPhotoItem(width, imgUrl, altText = 'Image', { srcSet = '', sizes 
 
     item.appendChild(skeleton);
     item.appendChild(img);
+    item._photoAction = { url: originalUrl, file };
     return item;
 }
 
@@ -229,6 +231,7 @@ function loadImageIntoItem(item) {
             item.style.width = `${width}px`;
             item.dataset.width = width;
             appendImageToShorterRow(item);
+            scheduleMarqueeRefresh();
         }
     };
 
@@ -237,7 +240,7 @@ function loadImageIntoItem(item) {
         img.classList.add('error');
         skeleton?.classList.add('hidden');
         console.error('Failed to load image:', img.dataset.src);
-        showToast(t('imageLoadFailed'), 'error');
+        if (item.dataset.clone !== 'true') showToast(t('imageLoadFailed'), 'error');
     };
 
     img.addEventListener('load', onLoad, { once: true });
@@ -317,33 +320,211 @@ export async function addToPhotoWall(file, altText = 'Image') {
     appendImageToShorterRow(item);
     observePhotoItem(item);
     loadVisiblePhotoItems();
+    scheduleMarqueeRefresh();
     return true;
 }
 
-function distributeImages(images) {
-    const row1 = [];
-    const row2 = [];
-    let width1 = 0;
-    let width2 = 0;
+function getImageSortKey(image) {
+    return [
+        image?.filename || image?.url || '',
+        image?.srcSet || '',
+        image?.width ?? '',
+        image?.height ?? ''
+    ].join('\u0000');
+}
 
-    // One greedy pass: O(n) time and O(n) space, with no subset enumeration.
-    for (const image of images) {
-        const ratio = Number.isFinite(image.aspectRatio) && image.aspectRatio > 0
-            ? image.aspectRatio
-            : 1;
-        if (width1 <= width2) {
-            row1.push(image);
-            width1 += ratio;
-        } else {
-            row2.push(image);
-            width2 += ratio;
+function compareImageKeys(a, b) {
+    if (a.key < b.key) return -1;
+    if (a.key > b.key) return 1;
+    return 0;
+}
+
+// Arrange a row from widest to narrowest while alternating extremes, so seams
+// between the two rows never fall into a predictable staircase.
+function arrangeRow(items) {
+    const sorted = [...items].sort((a, b) => b.width - a.width || compareImageKeys(a, b));
+    const arranged = [];
+    let left = 0;
+    let right = sorted.length - 1;
+    while (left <= right) {
+        arranged.push(sorted[left]);
+        left += 1;
+        if (left <= right) {
+            arranged.push(sorted[right]);
+            right -= 1;
         }
     }
+    return arranged.map(item => item.image);
+}
 
-    return { row1, row2 };
+export function distributeImages(images) {
+    // Canonicalize first: the manifest order may change between builds or
+    // browsers, but the visual layout must not.
+    const normalized = images.map(image => {
+        const ratio = Number.isFinite(image?.aspectRatio) && image.aspectRatio > 0
+            ? image.aspectRatio
+            : 1;
+        return {
+            image,
+            width: getPhotoItemWidth(ratio),
+            key: getImageSortKey(image)
+        };
+    }).sort(compareImageKeys);
+
+    // Alternating the canonical order keeps the two rows visually staggered.
+    // It is deterministic and normally keeps the row widths within one item of
+    // each other; fall back to longest-first balancing for unusual ratios.
+    const alternating = [[], []];
+    normalized.forEach((item, index) => alternating[index % 2].push(item));
+    const alternatingDiff = Math.abs(
+        alternating[0].reduce((sum, item) => sum + item.width, 0) -
+        alternating[1].reduce((sum, item) => sum + item.width, 0)
+    );
+    const maxWidth = normalized.reduce((max, item) => Math.max(max, item.width), 0);
+    if (alternatingDiff <= maxWidth) {
+        return {
+            row1: alternating[0].map(item => item.image),
+            row2: alternating[1].map(item => item.image)
+        };
+    }
+
+    // Longest-processing-time balancing: place the widest remaining image into
+    // the currently shorter row. Ties resolve to row one by canonical key.
+    const balanceOrder = [...normalized].sort((a, b) =>
+        b.width - a.width || compareImageKeys(a, b));
+    const rows = [[], []];
+    const totals = [0, 0];
+
+    for (const item of balanceOrder) {
+        const target = totals[0] <= totals[1] ? 0 : 1;
+        rows[target].push(item);
+        totals[target] += item.width;
+    }
+
+    return {
+        row1: arrangeRow(rows[0]),
+        row2: arrangeRow(rows[1])
+    };
+}
+
+let marqueeWall = null;
+let marqueeRefreshFrame = null;
+
+function createPhotoClone(item) {
+    const clone = item.cloneNode(true);
+    clone.classList.add('photo-item-clone');
+    clone.dataset.clone = 'true';
+    clone.dataset.objectUrl = 'false';
+    clone.setAttribute('aria-hidden', 'true');
+    clone.removeAttribute('role');
+    clone.tabIndex = -1;
+
+    const img = clone.querySelector('.photo-img');
+    if (img) {
+        img.alt = '';
+        img.draggable = false;
+    }
+    if (clone.dataset.loadState !== 'loaded') {
+        clone.dataset.loadState = 'idle';
+        loadImageIntoItem(clone);
+    }
+
+    const action = item._photoAction;
+    clone.addEventListener('click', () => {
+        if (!action) return;
+        window.dispatchEvent(new CustomEvent('photowall:image-click', {
+            detail: { url: action.url, file: action.file }
+        }));
+    });
+    return clone;
+}
+
+function getRowGap(row) {
+    const styles = window.getComputedStyle(row);
+    return parseFloat(styles.columnGap || styles.gap) || 0;
+}
+
+function refreshPhotoMarquee() {
+    marqueeRefreshFrame = null;
+    const scroller = document.getElementById('photoWallScroller');
+    const rows = [document.getElementById('photoRow1'), document.getElementById('photoRow2')]
+        .filter(Boolean);
+    if (!scroller || rows.length === 0) return;
+
+    rows.forEach(row => {
+        row.querySelectorAll('.photo-item-clone').forEach(clone => clone.remove());
+    });
+
+    if (prefersReducedMotion()) {
+        rows.forEach(row => {
+            row.style.removeProperty('--marquee-distance');
+            row.style.removeProperty('--marquee-duration');
+        });
+        return;
+    }
+
+    const viewportWidth = scroller.clientWidth;
+    rows.forEach(row => {
+        const originals = Array.from(row.querySelectorAll('.photo-item'));
+        if (originals.length === 0) {
+            row.style.removeProperty('--marquee-distance');
+            row.style.removeProperty('--marquee-duration');
+            return;
+        }
+
+        const gap = getRowGap(row);
+        const setWidth = originals.reduce((sum, item) =>
+            sum + item.getBoundingClientRect().width, 0) + gap * (originals.length - 1);
+        // Include the flex gap that sits between the original set and its clone.
+        const distance = setWidth + gap;
+        const copies = Math.max(1, Math.ceil(viewportWidth / Math.max(distance, 1)));
+
+        for (let copy = 0; copy < copies; copy += 1) {
+            originals.forEach(item => row.appendChild(createPhotoClone(item)));
+        }
+
+        row.style.setProperty('--marquee-distance', `${-distance}px`);
+        row.style.setProperty('--marquee-duration', `${Math.max(12, distance / 28).toFixed(2)}s`);
+    });
+}
+
+function scheduleMarqueeRefresh() {
+    if (marqueeRefreshFrame !== null) return;
+    const requestFrame = window.requestAnimationFrame || (callback => window.setTimeout(callback, 0));
+    marqueeRefreshFrame = requestFrame(refreshPhotoMarquee);
+}
+
+function isElementInViewport(element) {
+    const rect = element.getBoundingClientRect();
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
+    return rect.bottom > 0 && rect.top < viewportHeight &&
+        rect.right > 0 && rect.left < viewportWidth;
+}
+
+function syncMarqueeVisibility() {
+    if (!marqueeWall) return;
+    marqueeWall.classList.toggle('is-visible',
+        !document.hidden && isElementInViewport(marqueeWall));
+}
+
+function setupPhotoMarquee() {
+    const wall = document.getElementById('photoWall');
+    if (!wall) return;
+
+    if (!marqueeWall) {
+        marqueeWall = wall;
+        window.addEventListener('scroll', syncMarqueeVisibility, { passive: true });
+        window.addEventListener('resize', syncMarqueeVisibility, { passive: true });
+        document.addEventListener('visibilitychange', syncMarqueeVisibility);
+        syncMarqueeVisibility();
+    }
+
+    refreshPhotoMarquee();
 }
 
 function setupPhotoWallNavigation() {
+    if (document.getElementById('photoWall')?.classList.contains('photo-wall-marquee')) return;
     try {
         const scroller = document.getElementById('photoWallScroller');
         const wall = document.getElementById('photoWall');
@@ -447,6 +628,7 @@ export function initPhotoWall() {
                 item.style.height = `${rowHeight}px`;
                 item.style.width = `${Math.min(MAX_PHOTO_ITEM_WIDTH, Math.max(MIN_PHOTO_ITEM_WIDTH, ratio * rowHeight))}px`;
             });
+            scheduleMarqueeRefresh();
         };
         syncRowHeight();
         window.addEventListener('resize', syncRowHeight, { passive: true });
@@ -498,6 +680,7 @@ export function initPhotoWall() {
             row1El.querySelectorAll('.photo-item').forEach(observePhotoItem);
             row2El.querySelectorAll('.photo-item').forEach(observePhotoItem);
             loadVisiblePhotoItems();
+            setupPhotoMarquee();
         } catch (error) {
             console.error('初始化照片墙失败:', error);
         }
