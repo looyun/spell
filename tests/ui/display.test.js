@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { displayMetadata, handleFile, initCopyButtons, initResourceToggle, renderHighlightedPrompt } from '../../src/ui/display.js';
+import { displayMetadata, handleFile, initCopyButtons, initPreviewLightbox, initResourceToggle, renderHighlightedPrompt } from '../../src/ui/display.js';
 
 describe('renderHighlightedPrompt', () => {
     let container;
@@ -185,6 +185,74 @@ describe('displayMetadata', () => {
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
         expect(viewer.classList.contains('hidden')).toBe(true);
         expect(document.getElementById('resources-count').textContent).toBe('1');
+    });
+});
+
+describe('preview lightbox', () => {
+    let dialog;
+
+    beforeEach(() => {
+        document.body.innerHTML = `
+            <div class="preview-stage">
+                <img id="previewImage" src="blob:preview-image" alt="Uploaded image preview">
+                <button id="previewFullscreen"></button>
+            </div>
+            <span id="dimensions-content">1024 × 1536</span>
+            <dialog id="imageLightbox">
+                <div id="lightboxStage"><img id="lightboxImage" alt=""></div>
+                <span id="lightboxDimensions"></span>
+                <button id="lightboxClose"></button>
+            </dialog>`;
+        dialog = document.getElementById('imageLightbox');
+        dialog.showModal = vi.fn(() => dialog.setAttribute('open', ''));
+        dialog.close = vi.fn(() => {
+            dialog.removeAttribute('open');
+            dialog.dispatchEvent(new Event('close'));
+        });
+    });
+
+    it('opens with the current preview and reports its dimensions', () => {
+        initPreviewLightbox();
+        document.getElementById('previewFullscreen').click();
+
+        expect(dialog.showModal).toHaveBeenCalledOnce();
+        expect(dialog.hasAttribute('open')).toBe(true);
+        expect(document.documentElement.classList.contains('lightbox-open')).toBe(true);
+        expect(document.getElementById('lightboxImage').getAttribute('src')).toBe('blob:preview-image');
+        expect(document.getElementById('lightboxImage').alt).toBe('Uploaded image preview');
+        expect(document.getElementById('lightboxDimensions').textContent).toBe('1024 × 1536');
+    });
+
+    it('toggles zoom when the fullscreen image is clicked', () => {
+        initPreviewLightbox();
+        document.getElementById('previewImage').click();
+        const image = document.getElementById('lightboxImage');
+
+        image.click();
+        expect(dialog.classList.contains('is-zoomed')).toBe(true);
+        image.click();
+        expect(dialog.classList.contains('is-zoomed')).toBe(false);
+    });
+
+    it('closes from the button, backdrop click and cancel event', () => {
+        initPreviewLightbox();
+        const trigger = document.getElementById('previewFullscreen');
+        const stage = document.getElementById('lightboxStage');
+
+        trigger.click();
+        document.getElementById('lightboxClose').click();
+        expect(dialog.hasAttribute('open')).toBe(false);
+        expect(document.documentElement.classList.contains('lightbox-open')).toBe(false);
+
+        trigger.click();
+        stage.click();
+        expect(dialog.hasAttribute('open')).toBe(false);
+
+        trigger.click();
+        const cancel = new Event('cancel', { cancelable: true });
+        dialog.dispatchEvent(cancel);
+        expect(cancel.defaultPrevented).toBe(true);
+        expect(dialog.hasAttribute('open')).toBe(false);
     });
 });
 

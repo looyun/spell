@@ -34,6 +34,12 @@ export async function handleFile(file, options = {}) {
     const resultDiv = document.getElementById('result');
     const previewImage = document.getElementById('previewImage');
     if (!previewImage) return;
+    const lightbox = document.getElementById('imageLightbox');
+    if (lightbox?.hasAttribute('open')) {
+        if (typeof lightbox.close === 'function') lightbox.close();
+        else lightbox.removeAttribute('open');
+        document.documentElement.classList.remove('lightbox-open');
+    }
 
     const objectUrl = URL.createObjectURL(file);
     const signal = options.signal;
@@ -83,6 +89,68 @@ export function initResourceToggle() {
         viewer.classList.toggle('hidden', !expanded);
         viewer.setAttribute('aria-hidden', String(!expanded));
         viewer.inert = !expanded;
+    });
+}
+
+export function initPreviewLightbox() {
+    const dialog = document.getElementById('imageLightbox');
+    const trigger = document.getElementById('previewFullscreen');
+    const preview = document.getElementById('previewImage');
+    const image = document.getElementById('lightboxImage');
+    const stage = document.getElementById('lightboxStage');
+    const closeButton = document.getElementById('lightboxClose');
+    const dimensions = document.getElementById('lightboxDimensions');
+    if (!dialog || !trigger || !preview || !image || !stage) return;
+
+    const isOpen = () => dialog.hasAttribute('open');
+
+    const cleanup = () => {
+        document.documentElement.classList.remove('lightbox-open');
+        dialog.classList.remove('is-zoomed');
+    };
+
+    const open = () => {
+        if (!preview.getAttribute('src')) return;
+        image.src = preview.currentSrc || preview.src;
+        image.alt = preview.alt || '';
+        const dimensionsText = document.getElementById('dimensions-content')?.textContent?.trim() || '';
+        if (dimensions) {
+            dimensions.textContent = dimensionsText;
+            dimensions.hidden = !dimensionsText;
+        }
+        dialog.classList.remove('is-zoomed');
+        document.documentElement.classList.add('lightbox-open');
+        if (!isOpen()) {
+            if (typeof dialog.showModal === 'function') {
+                dialog.showModal();
+            } else {
+                dialog.setAttribute('open', '');
+            }
+        }
+    };
+
+    const close = () => {
+        if (isOpen()) {
+            if (typeof dialog.close === 'function') {
+                dialog.close();
+            } else {
+                dialog.removeAttribute('open');
+            }
+        }
+        cleanup();
+    };
+
+    trigger.addEventListener('click', open);
+    preview.addEventListener('click', open);
+    closeButton?.addEventListener('click', close);
+    stage.addEventListener('click', event => {
+        if (event.target === stage) close();
+    });
+    image.addEventListener('click', () => dialog.classList.toggle('is-zoomed'));
+    dialog.addEventListener('close', cleanup);
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        close();
     });
 }
 

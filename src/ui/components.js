@@ -30,6 +30,10 @@ export function updateI18n() {
         el.setAttribute('alt', t(el.getAttribute('data-i18n-alt')));
     });
 
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+        el.setAttribute('title', t(el.getAttribute('data-i18n-title')));
+    });
+
     syncThemeControl();
 }
 
