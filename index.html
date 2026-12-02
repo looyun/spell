@@ -70,8 +70,8 @@
             // The system color scheme remains available when storage is blocked.
         }
     </script>
-  <script type="module" crossorigin src="/spell/assets/index-CGhpRyL_.js"></script>
-  <link rel="stylesheet" crossorigin href="/spell/assets/index-mcmQ1EF2.css">
+  <script type="module" crossorigin src="/spell/assets/index-Dx9iJC5W.js"></script>
+  <link rel="stylesheet" crossorigin href="/spell/assets/index-B6k96YFx.css">
 </head>
 
 <body>
@@ -92,6 +92,7 @@
         <symbol id="icon-external" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
         <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.01"/></symbol>
         <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m11-5v3a2 2 0 0 1-2 2h-3"/></symbol>
+        <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14"/></symbol>
     </svg>
 
     <div id="globalDropZone" class="hidden" aria-hidden="true">
@@ -214,7 +215,12 @@
                         <section class="metadata-card overview-card" aria-labelledby="overviewTitle">
                             <div class="metadata-card-heading">
                                 <h3 id="overviewTitle" data-i18n="generationOverview">生成概览</h3>
-                                <span id="generator-section" class="generator-badge hidden"><svg class="icon"><use href="#icon-sparkles"/></svg><span id="generator-content"></span></span>
+                                <div class="overview-actions">
+                                    <span id="generator-section" class="generator-badge hidden"><svg class="icon"><use href="#icon-sparkles"/></svg><span id="generator-content"></span></span>
+                                    <button id="comfyui-launcher" type="button" class="comfyui-launcher hidden" aria-label="在 ComfyUI 中打开" data-i18n-aria-label="openInComfyUI" data-i18n-title="openInComfyUI">
+                                        <svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg><span data-i18n="openPage">打开</span>
+                                    </button>
+                                </div>
                             </div>
                             <div id="generation-section" class="parameter-grid hidden">
                                 <div id="sampler-content" class="parameter-item hidden"><span class="parameter-label" data-i18n="sampler"></span><span id="sampler-value" class="parameter-value"></span></div>
@@ -280,6 +286,30 @@
             <a href="https://github.com/looyun/spell/issues" target="_blank" rel="noopener noreferrer"><svg class="icon"><use href="#icon-github"/></svg><span data-i18n="reportIssues">报告问题</span></a>
         </footer>
     </div>
+
+    <dialog id="comfyuiDialog" class="comfyui-dialog" tabindex="-1" aria-labelledby="comfyuiDialogTitle">
+        <form id="comfyuiForm" class="comfyui-dialog-body" novalidate>
+            <div class="comfyui-dialog-heading">
+                <h3 id="comfyuiDialogTitle" data-i18n="openInComfyUI">在 ComfyUI 中打开</h3>
+                <button id="comfyuiClose" type="button" class="comfyui-dialog-close" aria-label="关闭" data-i18n-aria-label="closeDialog">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+                </button>
+            </div>
+            <p id="comfyuiCopyHint" class="comfyui-dialog-hint" data-i18n="workflowCopied">工作流已复制，请在 ComfyUI 画布按 Ctrl+V 粘贴</p>
+            <label for="comfyuiAddress" class="sr-only" data-i18n="comfyuiAddressLabel">ComfyUI 地址</label>
+            <div class="comfyui-address-row">
+                <div class="comfyui-address-field">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-globe"/></svg>
+                    <input id="comfyuiAddress" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="http://127.0.0.1:8188/" aria-describedby="comfyuiCopyHint comfyuiAddressError">
+                </div>
+                <button type="submit" class="button button-primary"><span data-i18n="openPage">打开</span><svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></button>
+            </div>
+            <p id="comfyuiAddressError" class="comfyui-dialog-error" role="alert" hidden></p>
+            <div class="comfyui-dialog-footer">
+                <button id="download-workflow" type="button" class="text-button"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg><span data-i18n="downloadWorkflow">下载 JSON</span></button>
+            </div>
+        </form>
+    </dialog>
 
     <dialog id="imageLightbox" class="image-lightbox" aria-label="图片全屏预览" data-i18n-aria-label="fullscreenPreview">
         <div id="lightboxStage" class="lightbox-stage">
