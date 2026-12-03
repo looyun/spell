@@ -436,9 +436,11 @@ button:disabled {
 .photo-wall:active { cursor: grabbing; }
 .photo-wall-scroller { display: flex; flex-direction: column; gap: 5px; height: 340px; overflow: hidden; }
 .photo-wall-scroller::-webkit-scrollbar { display: none; }
-.photo-row { display: flex; flex: 0 0 167.5px; flex-wrap: nowrap; align-items: stretch; gap: 5px; width: max-content; min-width: 100%; animation: photo-marquee var(--marquee-duration, 40s) linear infinite; animation-play-state: paused; will-change: transform; }
+.photo-row { display: flex; flex: 0 0 167.5px; flex-wrap: nowrap; align-items: stretch; gap: 5px; width: max-content; min-width: 100%; animation: photo-marquee var(--marquee-duration, 40s) linear infinite; animation-play-state: paused; }
 #photoRow2 { animation-direction: reverse; }
-.photo-wall.is-visible:not(:hover):not(:focus-within) .photo-row { animation-play-state: running; }
+/* Only the running marquee needs a compositor layer; releasing it while the
+   wall is paused (hover, focus or off-screen) keeps idle cost near zero. */
+.photo-wall.is-visible:not(:hover):not(:focus-within) .photo-row { animation-play-state: running; will-change: transform; }
 .photo-wall:hover .photo-row,
 .photo-wall:focus-within .photo-row { animation-play-state: paused; }
 
@@ -449,6 +451,9 @@ button:disabled {
   border-radius: 9px;
   background: var(--surface-subtle);
   cursor: pointer;
+  /* Fixed-size tiles: isolate their layout so moving/hovering one tile never
+     invalidates its neighbours. */
+  contain: layout;
 }
 
 .photo-item::after {
@@ -473,7 +478,10 @@ button:disabled {
 }
 
 .skeleton { position: absolute; inset: 0; background: var(--surface-subtle); overflow: hidden; }
-.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent); animation: shimmer 1.8s infinite; }
+/* Idle tiles may sit far outside the viewport; only shimmer while an actual
+   load is in flight so off-screen skeletons do not keep animating forever. */
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent); }
+.photo-item[data-load-state="loading"] .skeleton::after { animation: shimmer 1.8s infinite; }
 
 .gallery-nav {
   display: none;
@@ -872,6 +880,6 @@ html.lightbox-open body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0ms !important; scroll-behavior: auto !important; }
-  .photo-row { animation: none !important; }
+  .photo-row { animation: none !important; will-change: auto !important; }
   .skeleton::after { animation: none; }
 }

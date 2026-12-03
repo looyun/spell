@@ -1,5 +1,4 @@
 import ImageParser from './core/parser.js';
-import { globalMatchers } from './core/matchers.js';
 import {
     updateI18n,
     initTheme,
@@ -18,7 +17,7 @@ import { t } from './i18n.js';
 let latestTaskId = 0;
 let activeController = null;
 
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('DOMContentLoaded', () => {
     initTheme();
     initLanguage();
     updateI18n();
@@ -33,12 +32,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('fileInput')?.click();
     });
 
-    try {
-        await globalMatchers.initialize();
-    } catch (error) {
-        console.error('初始化失败:', error);
-    }
-
+    // Tag matching starts on demand inside the first parse (the parser awaits
+    // it), so visitors who only browse the gallery never pay for loading and
+    // indexing the tag dictionaries.
     initPhotoWall();
 
     window.addEventListener('photowall:image-click', (e) => {
@@ -76,7 +72,7 @@ async function processImage(inputFile, options = {}) {
         if (taskId !== latestTaskId) return;
         await addToPhotoWall(file, 'Uploaded image');
         if (taskId !== latestTaskId) return;
-        displayMetadata(metadata, globalMatchers);
+        displayMetadata(metadata);
         announceUploadStatus(t('parsingComplete'));
     } catch (error) {
         if (taskId !== latestTaskId || error.name === 'AbortError') return;

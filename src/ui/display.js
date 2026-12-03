@@ -4,6 +4,25 @@ import { getScrollBehavior, showToast } from './feedback.js';
 let previewUrl = null;
 let currentWorkflow = null;
 let currentWorkflowFilename = 'comfyui-workflow.json';
+let pendingRawTags = null;
+let renderedRawTags;
+
+function isJsonViewerExpanded() {
+    const viewer = document.getElementById('jsonViewer');
+    return Boolean(viewer && !viewer.classList.contains('collapsed'));
+}
+
+// Raw metadata can embed a full ComfyUI workflow, so stringify it only when the
+// JSON panel is actually visible rather than on every parse.
+export function renderJsonMetadata() {
+    const jsonContent = document.getElementById('jsonContent');
+    if (!jsonContent || pendingRawTags === renderedRawTags) return;
+    jsonContent.textContent = pendingRawTags == null
+        ? ''
+        : JSON.stringify(pendingRawTags, null, 2);
+    jsonContent.classList.remove('whitespace-pre');
+    renderedRawTags = pendingRawTags;
+}
 
 function releasePreview() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -392,10 +411,8 @@ export function displayMetadata(metadata, _matchers) {
     }
 
     const jsonContent = document.getElementById('jsonContent');
-    if (jsonContent) {
-        jsonContent.textContent = JSON.stringify(metadata.rawTags, null, 2);
-        jsonContent.classList.remove('whitespace-pre');
-    }
+    pendingRawTags = metadata.rawTags ?? null;
+    if (jsonContent && isJsonViewerExpanded()) renderJsonMetadata();
 }
 
 function updateField(name, value) {

@@ -19,7 +19,6 @@ class ImageParser {
 
             const ER = await getExifReader();
             exif = await ER.load(file);
-            console.log('解析到的EXIF:', exif);
         } catch (error) {
             console.error('解析失败:', error);
             // 即使解析失败，也尝试返回原始数据
@@ -40,7 +39,6 @@ class ImageParser {
 
             // 检测生成工具类型
             const generator = this.detectGenerator(exif);
-            console.log('检测到的生成器:', generator);
 
             // 根据不同工具解析元数据
             let metadata;
@@ -152,7 +150,6 @@ class ImageParser {
     async parseIllustriousXL(exif) {
         try {
             const params = JSON.parse(exif.generate_info?.value || '{}');
-            console.log('Illustrious-XL 图片信息:', params);
 
             return ImageParser.withTagMatches({
                 model: params.checkpoint || 'Unknown',
@@ -173,7 +170,6 @@ class ImageParser {
     async parseNovelAI(exif) {
         try {
             const params = JSON.parse(exif.Comment?.value || '{}');
-            console.log('NovelAI 图片信息:', params);
 
             return ImageParser.withTagMatches({
                 model: exif.Source?.value || 'Unknown',
@@ -243,7 +239,6 @@ class ImageParser {
                 exif.generation_data.value = exif.generation_data.value.replace(/\u0000/g, '');
             }
             const data = JSON.parse(exif.generation_data?.value || '{}');
-            console.log('解析到的Comfy UI generation_data:', data);
             const positivePrompt = ImageParser.toPromptText(data.prompt);
             const negativePrompt = ImageParser.toPromptText(data.uc);
 
@@ -272,7 +267,6 @@ class ImageParser {
                 exif.prompt.value = exif.prompt.value.replace(/NaN/g, '0');
             }
             const data = JSON.parse(exif.prompt?.value || '{}');
-            console.log('解析到的ComfyUI prompt:', data);
 
 
             // 处理不同节点类型
@@ -520,7 +514,6 @@ class ImageParser {
         if (exif) {
             if (exif.UserComment?.value) {
                 const str = String.fromCharCode(null, ...exif.UserComment.value);
-                console.log('解析到UserComment:', str);
                 const lines = str.trim().split('\n').
                     // eslint-disable-next-line no-control-regex -- EXIF 自由文本可能含控制字符
                     map(line => line.replace(/[\u0000-\u001F]/g, '')).
@@ -536,8 +529,6 @@ class ImageParser {
             const result = {};
             // 处理最后一行，假设它是 config
             const lastLine = lines.pop();
-            const config = lastLine.split(',');
-            console.log('解析到的config:', config);
             lastLine.split(',').forEach(param => {
                 // 只分割第一个冒号
                 const [key, value] = param.split(':', 2).map(p => p.trim());

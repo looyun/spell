@@ -1,5 +1,6 @@
 import { t, getCurrentLang, setLanguage } from '../i18n.js';
 import sampleImages from '../assets/data/sample-images.json';
+import { renderJsonMetadata } from './display.js';
 import { getScrollBehavior, prefersReducedMotion, showToast } from './feedback.js';
 
 const GAP = 0;
@@ -100,6 +101,8 @@ export function initJsonToggle() {
         jsonToggle.classList.toggle('collapsed');
         jsonViewer.classList.toggle('collapsed');
         syncExpandedState();
+
+        if (!wasExpanded) renderJsonMetadata();
 
         const behavior = getScrollBehavior();
         if (wasExpanded) {
@@ -267,6 +270,32 @@ function loadVisiblePhotoItems() {
     });
 }
 
+let idleLoadTimer = null;
+
+function hasIdlePhotoItems() {
+    return document.querySelector('.photo-item[data-load-state="idle"]') !== null;
+}
+
+function stopIdlePhotoPolling() {
+    if (idleLoadTimer === null) return;
+    window.clearInterval(idleLoadTimer);
+    idleLoadTimer = null;
+}
+
+// The marquee moves items with a composited transform, which browsers do not
+// always report to IntersectionObserver. Poll the visible edge while idle
+// thumbnails remain so moving items never stay on their skeleton.
+function startIdlePhotoPolling() {
+    if (idleLoadTimer !== null || !hasIdlePhotoItems()) return;
+    if (marqueeWall && !marqueeWall.classList.contains('is-visible')) return;
+    idleLoadTimer = window.setInterval(() => {
+        loadVisiblePhotoItems();
+        if (!hasIdlePhotoItems() || (marqueeWall && !marqueeWall.classList.contains('is-visible'))) {
+            stopIdlePhotoPolling();
+        }
+    }, 500);
+}
+
 function observePhotoItem(item) {
     if (typeof IntersectionObserver === 'undefined') {
         loadImageIntoItem(item);
@@ -320,6 +349,7 @@ export async function addToPhotoWall(file, altText = 'Image') {
     appendImageToShorterRow(item);
     observePhotoItem(item);
     loadVisiblePhotoItems();
+    startIdlePhotoPolling();
     scheduleMarqueeRefresh();
     return true;
 }
@@ -473,15 +503,19 @@ function refreshPhotoMarquee() {
         }
 
         const gap = getRowGap(row);
+        // Keep sub-pixel widths so the loop seam stays aligned with the
+        // responsive inline sizes set by syncRowHeight.
         const setWidth = originals.reduce((sum, item) =>
             sum + item.getBoundingClientRect().width, 0) + gap * (originals.length - 1);
         // Include the flex gap that sits between the original set and its clone.
         const distance = setWidth + gap;
         const copies = Math.max(1, Math.ceil(viewportWidth / Math.max(distance, 1)));
 
+        const fragment = document.createDocumentFragment();
         for (let copy = 0; copy < copies; copy += 1) {
-            originals.forEach(item => row.appendChild(createPhotoClone(item)));
+            originals.forEach(item => fragment.appendChild(createPhotoClone(item)));
         }
+        row.appendChild(fragment);
 
         row.style.setProperty('--marquee-distance', `${-distance}px`);
         row.style.setProperty('--marquee-duration', `${Math.max(12, distance / 28).toFixed(2)}s`);
@@ -498,14 +532,20 @@ function isElementInViewport(element) {
     const rect = element.getBoundingClientRect();
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
     const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
-    return rect.bottom > 0 && rect.top < viewportHeight &&
-        rect.right > 0 && rect.left < viewportWidth;
+    const visibleWidth = Math.min(rect.right, viewportWidth) - Math.max(rect.left, 0);
+    const visibleHeight = Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0);
+    if (visibleWidth <= 0 || visibleHeight <= 0) return false;
+    // A sliver at the edge of the viewport is not worth compositing a moving
+    // wall for; start once a meaningful part of it can actually be seen.
+    return visibleHeight >= Math.min(rect.height, viewportHeight) * 0.1;
 }
 
 function syncMarqueeVisibility() {
     if (!marqueeWall) return;
-    marqueeWall.classList.toggle('is-visible',
-        !document.hidden && isElementInViewport(marqueeWall));
+    const visible = !document.hidden && isElementInViewport(marqueeWall);
+    marqueeWall.classList.toggle('is-visible', visible);
+    if (visible) startIdlePhotoPolling();
+    else stopIdlePhotoPolling();
 }
 
 function setupPhotoMarquee() {
@@ -619,11 +659,17 @@ export function initPhotoWall() {
 
     const scroller = document.getElementById('photoWallScroller');
     if (scroller) {
+        let lastCompact = null;
         const syncRowHeight = () => {
             const compact = typeof window.matchMedia === 'function' &&
                 window.matchMedia('(max-width: 767px)').matches;
+            // Resizing within one breakpoint does not change the row height;
+            // skip the DOM writes and marquee rebuild in that case.
+            if (compact === lastCompact) return;
+            lastCompact = compact;
+
             const rowHeight = compact ? 133.5 : 167.5;
-            scroller.querySelectorAll('.photo-item').forEach(item => {
+            scroller.querySelectorAll('.photo-item:not(.photo-item-clone)').forEach(item => {
                 const ratio = Number(item.dataset.width) / ROW_HEIGHT;
                 item.style.height = `${rowHeight}px`;
                 item.style.width = `${Math.min(MAX_PHOTO_ITEM_WIDTH, Math.max(MIN_PHOTO_ITEM_WIDTH, ratio * rowHeight))}px`;

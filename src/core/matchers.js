@@ -54,7 +54,6 @@ export class GlobalMatchers {
                         clearTimeout(waiter.timeout);
                         waiter.resolve();
                     }
-                    console.log('Tag matchers initialized successfully');
                 } else if (type === 'result') {
                     const request = this.pendingRequests.get(id);
                     if (request) this._settleRequest(request, null, matches);
