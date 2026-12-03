@@ -189,24 +189,106 @@ button:disabled {
 .header-divider { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 
 .language-control {
-  display: flex;
+  --language-menu-width: 172px;
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 4px;
-  border-radius: 8px;
+  gap: 4px;
+  height: 40px;
+  padding: 0 0 0 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--ink-secondary);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.language-control .icon { width: 17px; height: 17px; color: var(--ink-muted); }
+.language-control:hover { background: var(--surface-hover); color: var(--ink); }
+.language-control:focus-within { border-color: color-mix(in srgb, var(--brand) 55%, transparent); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent); }
+.language-control .language-globe { width: 17px; height: 17px; color: var(--ink-muted); transition: color 0.15s ease; }
+.language-control:hover .language-globe { color: var(--ink-secondary); }
 
 .language-control select {
-  min-height: 40px;
-  max-width: 108px;
-  padding: 0 20px 0 2px;
+  width: 90px;
+  height: 40px;
+  padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ink-secondary);
+  color: inherit;
+  font-family: inherit;
   font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
   cursor: pointer;
+}
+
+.language-control select:focus,
+.language-control select:focus-visible { outline: none; }
+
+/* Chromium 135+ / Safari 27+: style the native picker instead of replacing the
+   control with a scripted listbox. Older browsers keep their native popup. */
+@supports (appearance: base-select) {
+  .language-control select,
+  .language-control select::picker(select) {
+    appearance: base-select;
+  }
+
+  .language-control select {
+    width: 90px;
+    padding: 0 8px 0 4px;
+    text-align: left;
+    align-items: center;
+  }
+
+  .language-control select::picker-icon {
+    content: "";
+    width: 14px;
+    height: 14px;
+    margin-inline-start: 8px;
+    background: currentColor;
+    color: var(--ink-muted);
+    rotate: 90deg;
+    transition: rotate 0.18s ease, color 0.15s ease;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  .language-control:hover select::picker-icon { color: var(--ink-secondary); }
+  .language-control select:open::picker-icon { rotate: -90deg; color: var(--brand); }
+
+  .language-control select::picker(select) {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block;
+    min-width: var(--language-menu-width);
+    margin-block-start: 6px;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-float);
+    animation: language-menu-in 0.14s ease-out;
+  }
+
+  .language-control select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .language-control select option:hover { background: var(--surface-hover); color: var(--ink); }
+  .language-control select option:checked { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
+  .language-control select option:focus-visible { outline: 2px solid color-mix(in srgb, var(--brand) 65%, transparent); outline-offset: -2px; }
+  .language-control select option::checkmark { margin-inline-end: 2px; color: var(--brand); }
+  .language-control select option:not(:checked)::checkmark { visibility: hidden; }
 }
 
 .icon-button {
@@ -789,6 +871,11 @@ html.lightbox-open body { overflow: hidden; }
   to { transform: translate3d(var(--marquee-distance, -50%), 0, 0); }
 }
 
+@keyframes language-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shimmer { to { transform: translateX(100%); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
@@ -857,9 +944,9 @@ html.lightbox-open body { overflow: hidden; }
 
 @media (max-width: 420px) {
   .app-shell { width: calc(100% - 28px); }
-  .language-control { gap: 2px; padding: 0; }
-  .language-control .icon { display: none; }
-  .language-control select { max-width: 86px; font-size: 11px; }
+  .language-control { --language-menu-width: 164px; gap: 0; padding: 0 0 0 4px; }
+  .language-control .language-globe { display: none; }
+  .language-control select { width: 84px; font-size: 11px; }
   .hero h1 { font-size: 30px; }
   .format-list { gap: 7px; }
   .gallery-hint > span { display: none; }
